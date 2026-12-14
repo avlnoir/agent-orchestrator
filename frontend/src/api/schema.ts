@@ -13518,6 +13518,7 @@ export interface components {
             prompt?: string;
             /** @enum {string} */
             requestedOutput?: "artifact" | "onboarding";
+            reviewPath?: string;
             senderSessionId?: string;
             terminateOnPrMerge?: null | boolean;
             /** @enum {string} */

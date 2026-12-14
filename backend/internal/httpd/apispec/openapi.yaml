@@ -38327,6 +38327,8 @@ components:
           - artifact
           - onboarding
           type: string
+        reviewPath:
+          type: string
         senderSessionId:
           type: string
         terminateOnPrMerge:

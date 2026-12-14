@@ -30,6 +30,7 @@ type spawnOptions struct {
 	mode            string
 	branch          string
 	baseBranch      string
+	reviewPath      string
 	prompt          string
 	issue           string
 	name            string
@@ -61,6 +62,7 @@ type spawnRequest struct {
 	Harness             string `json:"harness,omitempty"`
 	Branch              string `json:"branch,omitempty"`
 	BaseBranch          string `json:"baseBranch,omitempty"`
+	ReviewPath          string `json:"reviewPath,omitempty"`
 	PRTask              bool   `json:"prTask,omitempty"`
 	Prompt              string `json:"prompt,omitempty"`
 	Model               string `json:"model,omitempty"`
@@ -100,11 +102,14 @@ func newSpawnCommand(ctx *commandContext) *cobra.Command {
 		Short: "Spawn an agent session",
 		Long: "Spawn an agent session in a registered project, or a standalone worker with --standalone.\n\n" +
 			"The session runs the chosen agent in a\n" +
-			"fresh isolated workspace. Git projects use worktrees; standalone agents use an Orchestrator-managed plain directory.",
+			"fresh isolated workspace. Git projects use worktrees unless reviewing an existing checkout. Standalone workers use plain directories.",
 		Args: noArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if opts.standalone && strings.TrimSpace(opts.project) != "" {
 				return usageError{fmt.Errorf("--standalone and --project cannot be used together")}
+			}
+			if cmd.Flags().Changed("review-path") && (!filepath.IsAbs(opts.reviewPath) || opts.standalone || botWorkerSpawn(opts) || opts.kind == "orchestrator" || opts.branch != "" || opts.baseBranch != "" || opts.issue != "" || opts.claimPR != "") {
+				return usageError{fmt.Errorf("--review-path requires an absolute project worktree path and a worker without --branch, --base, --issue or --claim-pr")}
 			}
 			if opts.noTakeover && opts.claimPR == "" {
 				return usageError{fmt.Errorf("--no-takeover requires --claim-pr")}
@@ -218,6 +223,7 @@ func newSpawnCommand(ctx *commandContext) *cobra.Command {
 				Mode:                opts.mode,
 				Branch:              opts.branch,
 				BaseBranch:          strings.TrimSpace(opts.baseBranch),
+				ReviewPath:          opts.reviewPath,
 				PRTask:              claimRef != "",
 				Prompt:              opts.prompt,
 				Model:               strings.TrimSpace(opts.model),
@@ -312,6 +318,7 @@ func newSpawnCommand(ctx *commandContext) *cobra.Command {
 	f.StringVar(&opts.kind, "kind", "", "Session role: worker or orchestrator (default: worker)")
 	f.StringVar(&opts.mode, "mode", "", "Initial session interface: chat (structured agent connection) or tui (the agent's native terminal). Omitted uses the daemon default; compatible sessions can switch later.")
 	f.StringVar(&opts.branch, "branch", "", "Branch for git project sessions (default: orchestrator/<session-id>/root; unsupported for standalone or Scratch sessions)")
+	f.StringVar(&opts.reviewPath, "review-path", "", "Local Git only: review this registered checkout by absolute path without creating a branch or worktree")
 	f.StringVar(&opts.baseBranch, "base", "", "Start from this branch (default: the project's default branch). With PR instructions enabled, target it in a stacked PR. With --branch, that branch must be new")
 	f.StringVar(&opts.prompt, "prompt", "", "Initial prompt for the agent")
 	f.StringVar(&opts.model, "model", "", "Agent model override for this session only (e.g. sonnet, gpt-5.6-sol); overrides project/role config without changing it")

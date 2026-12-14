@@ -605,6 +605,9 @@ func (s *Service) Spawn(ctx context.Context, cfg ports.SpawnConfig) (domain.Sess
 		sess, err := s.toSession(ctx, rec)
 		return sess, 0, 0, err
 	}
+	if cfg.ReviewPath != "" && (cfg.Kind != domain.KindWorker || cfg.ProjectID == "") {
+		return domain.Session{}, 0, 0, apierr.Invalid("INVALID_REVIEW_PATH", "reviewPath requires a project worker", nil)
+	}
 	if cfg.Kind == domain.KindSubagent {
 		parent, found, err := s.store.GetSession(ctx, cfg.ParentSessionID)
 		if err != nil {
@@ -2491,6 +2494,8 @@ func mapSessionError(err error) error {
 	case errors.Is(err, sessionmanager.ErrDeliveryUnconfirmed):
 		return apierr.Conflict("SESSION_DELIVERY_UNCONFIRMED",
 			"Message was written to the terminal but the agent did not start a turn; prompt may be unsubmitted", nil)
+	case errors.Is(err, sessionmanager.ErrReviewPath):
+		return apierr.Invalid("INVALID_REVIEW_PATH", err.Error(), nil)
 	case errors.Is(err, sessionmanager.ErrBaseBranchUnsupported):
 		return apierr.Invalid("BASE_BRANCH_UNSUPPORTED", "Base branches need a repository project", nil)
 	case errors.Is(err, sessionmanager.ErrScratchBranchUnsupported):

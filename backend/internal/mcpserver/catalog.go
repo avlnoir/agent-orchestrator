@@ -526,7 +526,7 @@ var catalog = []catalogTool{
 		}}),
 	{
 		name: "project_instructions_get", title: "Get project instructions",
-		desc: "Reads a project's standing worker and orchestrator instructions (also referred to as project rules, worker rules, or orchestrator rules). " +
+		desc: "Reads localGit, reviewCheckout, defaultBranch and a project's standing worker and orchestrator instructions (also referred to as project rules, worker rules, or orchestrator rules). " +
 			"Read these before making a partial edit.",
 		props: map[string]any{
 			"projectId": stringProp("Project id. Defaults to this session's project."),
@@ -669,7 +669,7 @@ var catalog = []catalogTool{
 	},
 	{
 		name: "session_spawn", title: "Start a session", act: true, gate: (*server).requireSpawn,
-		desc: "Starts a new session with its own worktree and sends it the prompt. It returns as soon as the session exists; " +
+		desc: "Starts a session. Local Git workers can review a registered checkout with reviewPath or use a new worktree with baseBranch and branch. It returns as soon as the session exists; " +
 			"call session_wait, then session_read, to get the result. The new session knows only the prompt: write a complete brief. " +
 			"Pass requestId, so that a retry of this call does not start a second session. " +
 			"The project, agent and model default to this session's project and that project's settings. " +
@@ -683,7 +683,8 @@ var catalog = []catalogTool{
 			"effort":      stringProp("Reasoning effort, when the agent has one."),
 			"mode":        enumProp("Interface. Defaults to the project's setting.", "chat", "tui"),
 			"branch":      stringProp("Branch name for the session."),
-			"baseBranch":  stringProp("Branch to start from. Defaults to the project's default branch."),
+			"reviewPath":  stringProp("Local Git worker only. Absolute project checkout path from git worktree list --porcelain. Reads the live tree, including uncommitted changes, from a private session directory. Omit baseBranch and branch."),
+			"baseBranch":  stringProp("Starting branch. In Local Git you can pin a local commit ID. Omit for checkout review."),
 			"displayName": stringProp("Name shown in the sidebar."),
 			"requestId":   requestIDProp,
 		},

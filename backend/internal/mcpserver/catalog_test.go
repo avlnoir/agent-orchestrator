@@ -463,7 +463,7 @@ func TestSessionSpawnMirrorsTheCLIRequest(t *testing.T) {
 		"GET /api/v1/sessions/ao-1":              fixed(200, `{"session":{"id":"ao-1","projectId":"proj"}}`),
 		"POST /api/v1/sessions":                  fixed(200, `{"session":{"id":"ao-9","url":"https://orchestrator.inc/open/session/proj/ao-9?host=h_1","status":"working","provisionState":"provisioning","prs":[]}}`),
 	})
-	text, isError := callTool(t, "session_spawn", map[string]any{"prompt": "fix the flaky test", "displayName": "Flaky test", "requestId": "req-1"})
+	text, isError := callTool(t, "session_spawn", map[string]any{"prompt": "fix the flaky test", "displayName": "Flaky test", "requestId": "req-1", "reviewPath": "/tmp/linked tree"})
 	if isError {
 		t.Fatalf("session_spawn failed: %s", text)
 	}
@@ -472,7 +472,7 @@ func TestSessionSpawnMirrorsTheCLIRequest(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := map[string]any{
-		"prompt": "fix the flaky test", "projectId": "proj", "parentSessionId": "ao-1", "async": true,
+		"prompt": "fix the flaky test", "reviewPath": "/tmp/linked tree", "projectId": "proj", "parentSessionId": "ao-1", "async": true,
 		"displayName": "Flaky test", "displayNameExplicit": true, "clientRequestId": "req-1",
 	}
 	for key, value := range want {
@@ -1266,17 +1266,17 @@ func TestSessionWaitRechecksWhatTheStreamDoesNotReportAtThePollInterval(t *testi
 func TestProjectInstructionsGetDefaultsToCallerProject(t *testing.T) {
 	startFakeDaemon(t, map[string]func() (int, string){
 		"GET /api/v1/sessions/ao-1":   fixed(200, `{"session":{"id":"ao-1","projectId":"proj-1"}}`),
-		"GET /api/v1/projects/proj-1": fixed(200, `{"status":"ok","project":{"id":"proj-1","config":{"agentRules":"Skip local checks.","orchestratorRules":"Keep PRs small."}}}`),
+		"GET /api/v1/projects/proj-1": fixed(200, `{"status":"ok","project":{"id":"proj-1","config":{"agentRules":"Skip local checks.","orchestratorRules":"Keep PRs small.","localGit":true,"defaultBranch":"mm-base"}}}`),
 	})
 	text, isError := callTool(t, "project_instructions_get", nil)
 	if isError {
 		t.Fatalf("unexpected error: %s", text)
 	}
-	var got map[string]string
+	var got map[string]any
 	if err := json.Unmarshal([]byte(text), &got); err != nil {
 		t.Fatalf("unmarshal: %v (%s)", err, text)
 	}
-	if got["projectId"] != "proj-1" || got["workerInstructions"] != "Skip local checks." || got["orchestratorInstructions"] != "Keep PRs small." {
+	if got["localGit"] != true || got["reviewCheckout"] != false || got["defaultBranch"] != "mm-base" || got["projectId"] != "proj-1" || got["workerInstructions"] != "Skip local checks." || got["orchestratorInstructions"] != "Keep PRs small." {
 		t.Fatalf("got = %+v", got)
 	}
 }

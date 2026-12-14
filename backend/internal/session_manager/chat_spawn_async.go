@@ -537,6 +537,10 @@ func (m *Manager) retryFailedChatSpawn(ctx context.Context, rec domain.SessionRe
 		Harness: rec.Harness, RequestedMode: domain.SessionModeChat,
 		AgentConfig: config, AgentConfigResolved: true, Async: true,
 	}
+	if reviewSession(rec) {
+		project.Config.ReviewCheckout = true
+		cfg.ReviewPath = rec.Metadata.WorkspaceRepoPath
+	}
 	if m.forkRetry != nil && m.isSessionFork(ctx, rec.ID) {
 		// A fork that failed to start is copied again from its original;
 		// a plain restart would leave an empty chat in a blank worktree.
@@ -728,7 +732,9 @@ func (m *Manager) clearProvisionedWorkspace(ctx context.Context, id domain.Sessi
 	}
 	rec.Metadata.Branch = ""
 	rec.Metadata.WorkspacePath = ""
-	rec.Metadata.WorkspaceRepoPath = ""
+	if !ports.IsReviewDirectory(rec.ProjectID, workspacePath) {
+		rec.Metadata.WorkspaceRepoPath = ""
+	}
 	if err := m.store.UpdateSession(cleanupCtx, rec); err != nil {
 		m.logger.Warn("spawn: clear removed workspace", "sessionID", id, "error", err)
 	}

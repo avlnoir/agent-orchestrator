@@ -760,6 +760,7 @@ type SpawnSessionRequest struct {
 	Branch      string              `json:"branch,omitempty"`
 	// BaseBranch replaces the project's default branch for this session.
 	BaseBranch string `json:"baseBranch,omitempty" maxLength:"255"`
+	ReviewPath string `json:"reviewPath,omitempty"`
 	// PRTask keeps PR guidance when the client will claim a PR after spawn. It grants no publishing authority.
 	PRTask bool `json:"prTask,omitempty"`
 	// Mode picks the conversation controller: chat talks to the agent over a

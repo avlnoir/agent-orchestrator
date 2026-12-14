@@ -61,8 +61,13 @@ func (m *Manager) spawnSubagent(ctx context.Context, cfg ports.SpawnConfig) (dom
 	case cfg.SenderSessionID == parent.ID && !cfg.AwaitSubagent && domain.NormalizeSessionMode(parent.Mode) == domain.SessionModeTUI && !m.harnessSemanticAcceptance(parent.Harness):
 		return fail(errors.Errorf("%w: its result cannot be delivered to this terminal. Start it with `ao subagent start --wait`, or have the user switch the session to Chat", ErrSubagentInvalid))
 	}
-	if _, err := m.sessionWorkspace(ctx, parent); err != nil {
+	parentWS, err := m.sessionWorkspace(ctx, parent)
+	if err != nil {
 		return fail(err)
+	}
+	reviewing := ports.IsReviewDirectory(parent.ProjectID, parentWS.Path)
+	if reviewing && cfg.IsolateSubagent {
+		return fail(errors.Errorf("%w: checkout review helpers must share the review session", ErrSubagentInvalid))
 	}
 	project, err := m.loadProject(ctx, parent.ProjectID)
 	if err != nil {
@@ -120,6 +125,9 @@ func (m *Manager) spawnSubagent(ctx context.Context, cfg ports.SpawnConfig) (dom
 	if cfg.AgentConfig, err = m.resolveAgentConfig(ctx, cfg, project.Config); err != nil {
 		return fail(err)
 	}
+	if reviewing && cfg.Harness == domain.HarnessCodex {
+		cfg.AgentConfig.Permissions = ports.PermissionModeAsk
+	}
 	cfg.AgentConfigResolved = true
 	env, err := m.chatPreflightEnv(cfg, project.Config.Env)
 	if err != nil {
@@ -156,7 +164,7 @@ func (m *Manager) spawnSubagent(ctx context.Context, cfg ports.SpawnConfig) (dom
 			return rollback(ErrSpawnAgentAccount, err)
 		}
 	}
-	systemPrompt, err := m.subagentSystemPrompt(ctx, project, cfg.ProjectID, id, cfg.IsolateSubagent)
+	systemPrompt, err := m.subagentSystemPrompt(ctx, project, cfg.ProjectID, id, cfg.IsolateSubagent, parentWS)
 	if err != nil {
 		return rollback(ErrSpawnPrompt, err)
 	}
@@ -590,8 +598,19 @@ func clampPermission(harness domain.AgentHarness, requested, preferred, ceiling 
 	return "", errors.Errorf("%w: %s has no permission mode as strict as %q", ErrSpawnPermissionExceedsPolicy, harness, ceiling)
 }
 
-func (m *Manager) subagentSystemPrompt(ctx context.Context, project domain.ProjectRecord, projectID domain.ProjectID, id domain.SessionID, isolated bool) (string, error) {
+func (m *Manager) subagentSystemPrompt(ctx context.Context, project domain.ProjectRecord, projectID domain.ProjectID, id domain.SessionID, isolated bool, ws ports.WorkspaceInfo) (string, error) {
 	sections := []string{subagentPrompt(isolated), "## Git\n\n" + worktreeRule}
+	if ports.IsReviewDirectory(projectID, ws.Path) {
+		path := project.Path
+		if ws.RepoPath != "" {
+			var err error
+			path, err = registeredReviewPath(ctx, project.Path, ws.RepoPath)
+			if err != nil {
+				return "", err
+			}
+		}
+		sections = []string{"## Subagent\nReturn your findings to the parent. Use local files only. Do not fetch, publish or delegate.", sharedReviewPrompt(path)}
+	}
 	rules, err := buildProjectRules(projectRulesConfig{
 		ProjectPath: project.Path, Rules: project.Config.AgentRules,
 		RulesFile: project.Config.AgentRulesFile, RulesFileField: "agentRulesFile",

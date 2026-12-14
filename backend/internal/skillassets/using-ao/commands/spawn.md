@@ -10,6 +10,12 @@ To wait for a session you spawned, run `ao session wait <id>` once, not a loop o
 `ao session get`. In a chat whose shell cannot reach the daemon, use the
 `session_wait` tool.
 
+## Local Git
+
+Read `ao project get <id> --json` or `project_instructions_get`. Inspect `git -C <project-path> worktree list --porcelain` and `git -C <project-path> for-each-ref refs/heads refs/remotes` on demand. Resolve the requested revision before delegating. Do not change project settings for individual tasks.
+
+For a live review, pass `--review-path` (`session_spawn.reviewPath`) and the expected revision in the brief. A worker uses a private session directory and reads the selected checkout, including uncommitted files. It does not own or switch that checkout. For development, use `--base` and `--branch` (`baseBranch` and `branch`) in a Local Git project with the review-only default off.
+
 ## Syntax
 
 ```
@@ -20,6 +26,8 @@ ao spawn [flags]
 
 | Flag | Meaning | Default / Required |
 |---|---|---|
+| `--base string` | Starting ref or local commit in Local Git | Project default |
+| `--review-path string` | Review the absolute path of a registered worktree in Local Git. Omit branch and base | - |
 | `--branch string` | Branch for the session worktree | `orchestrator/<session-id>/root` |
 | `--claim-pr string` | Claim an existing PR. For review-only work, add `--no-takeover --review` | - |
 | `--kind string` | Session role: `worker` or `orchestrator` | `worker` |

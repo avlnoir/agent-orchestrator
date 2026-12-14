@@ -16,10 +16,13 @@ For a local single repository, open **General** and find **Worktrees**. Enable *
 ```sh
 ao project set-config linux --local-git
 ao spawn --project linux --name patch --base mm-unstable --branch mm/example --prompt "Prepare a local patch"
+ao spawn --project linux --name check-patch --review-path /path/to/registered/worktree --prompt "Review the live changes"
 ao project set-config linux --review-checkout
 ao spawn --project linux --name review --prompt "Review the current changes"
 ao project set-config linux --review-checkout=false --local-git=false
 ```
+
+For mixed workloads leave **Local Git** on and **Review existing checkout** off. An orchestrator can inspect `git worktree list --porcelain` in the registered repository, then use `session_spawn` with `reviewPath` for one live review or `baseBranch` and `branch` for a new worktree. A review sees the chosen directory's current files. It does not pin or switch its HEAD.
 
 The settings apply to new tasks. Existing workspaces and conversation histories stay in place. Local Git does not block network access by agents, hooks, Git filters or other programs. Use a complete local clone for offline work.
 

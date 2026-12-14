@@ -14222,3 +14222,47 @@ func TestLocalGitReviewRestoresWithoutBranch(t *testing.T) {
 		}
 	}
 }
+
+func TestLocalGitReviewPathScope(t *testing.T) {
+	repo := newManagerGitRepo(t)
+	linked := filepath.Join(t.TempDir(), "patch review")
+	runManagerGit(t, repo, "worktree", "add", "--detach", linked, "HEAD")
+	linked, err := filepath.EvalSymlinks(linked)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m, st, _, _ := newManager()
+	p := st.projects["mer"]
+	p.Path = repo
+	p.Config.LocalGit = true
+	st.projects["mer"] = p
+	cfg := ports.SpawnConfig{ProjectID: "mer", Kind: domain.KindWorker, ReviewPath: linked}
+	for _, bad := range []string{newManagerGitRepo(t), "relative", filepath.Join(repo, ".git")} {
+		cfg.ReviewPath = bad
+		if _, _, _, err := m.Spawn(ctx, cfg); !errors.Is(err, ErrReviewPath) {
+			t.Fatalf("%q: %v", bad, err)
+		}
+	}
+	cfg.ReviewPath = linked
+	cfg.BaseBranch = "main"
+	if _, _, _, err := m.Spawn(ctx, cfg); !errors.Is(err, ErrReviewPath) {
+		t.Fatalf("review and base: %v", err)
+	}
+	rec := mkLive("mer-1")
+	rec.Kind = domain.KindWorker
+	rec.Metadata.WorkspacePath = filepath.Join(t.TempDir(), "mer", "reviews", "mer-1")
+	rec.Metadata.WorkspaceRepoPath = linked
+	st.sessions[rec.ID] = rec
+	prompt, err := m.buildSystemPrompt(ctx, rec.Kind, rec.ProjectID, rec.ID, "", true)
+	if err != nil || !strings.Contains(prompt, fmt.Sprintf("Review the live checkout at %q", linked)) {
+		t.Fatalf("wrong review path on restore: %v", err)
+	}
+	sub, err := m.subagentSystemPrompt(ctx, p, rec.ProjectID, "mer-2", false, workspaceInfo(rec))
+	if err != nil || !strings.Contains(sub, fmt.Sprintf("Review the live checkout at %q", linked)) {
+		t.Fatalf("wrong review path for helper: %v", err)
+	}
+	runManagerGit(t, repo, "worktree", "remove", linked)
+	if _, err := m.buildSystemPrompt(ctx, rec.Kind, rec.ProjectID, rec.ID, "", true); !errors.Is(err, ErrReviewPath) {
+		t.Fatalf("missing checkout silently fell back: %v", err)
+	}
+}

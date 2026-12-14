@@ -1172,6 +1172,9 @@ func (m *Manager) Spawn(ctx context.Context, cfg ports.SpawnConfig) (result doma
 	defer func() {
 		resultErr = RelabelSpawnTimeout(resultErr, requestCtx, budget)
 	}()
+	if cfg.ReviewPath != "" && (cfg.Kind != domain.KindWorker || cfg.ProjectID == "") {
+		return domain.SessionRecord{}, 0, 0, errors.Errorf("%w: requires a project worker", ErrReviewPath)
+	}
 	if cfg.Kind == domain.KindSubagent {
 		return m.spawnSubagent(ctx, cfg)
 	}
@@ -1210,6 +1213,16 @@ func (m *Manager) Spawn(ctx context.Context, cfg ports.SpawnConfig) (result doma
 	projectKind := project.Kind.WithDefault()
 	if standalone {
 		projectKind = domain.ProjectKindScratch
+	}
+	if cfg.ReviewPath != "" {
+		if !project.Config.UsesLocalGit() || projectKind != domain.ProjectKindSingleRepo || cfg.Branch != "" || cfg.BaseBranch != "" || cfg.IssueID != "" || cfg.PRTask || cfg.Transfer != nil || cfg.Fork != nil {
+			return domain.SessionRecord{}, 0, 0, errors.Errorf("%w: choose a Local Git worker without a branch, base, issue, PR, transfer or fork", ErrReviewPath)
+		}
+		cfg.ReviewPath, err = registeredReviewPath(ctx, project.Path, cfg.ReviewPath)
+		if err != nil {
+			return domain.SessionRecord{}, 0, 0, err
+		}
+		project.Config.ReviewCheckout = true
 	}
 	if project.Config.UsesLocalGit() {
 		if projectKind != domain.ProjectKindSingleRepo {
@@ -1470,6 +1483,7 @@ func (m *Manager) Spawn(ctx context.Context, cfg ports.SpawnConfig) (result doma
 		rec = prep.record
 	} else {
 		seed := m.seedRecord(cfg, project.Config, m.clock())
+		seed.Metadata.WorkspaceRepoPath = cfg.ReviewPath
 		seed.Metadata.Model = resolvedSelection.Model
 		seed.Metadata.Effort = resolvedSelection.Effort
 		if cfg.ParentSessionID != "" {
@@ -2814,6 +2828,9 @@ func (m *Manager) createSessionWorkspaceAt(ctx context.Context, project domain.P
 			return m.createForkWorkspace(ctx, cfg.Fork, workspaceCfg)
 		}
 		ws, err := m.workspace.Create(ctx, workspaceCfg)
+		if err == nil && cfg.ReviewPath != "" {
+			ws.RepoPath = cfg.ReviewPath
+		}
 		if errors.Is(err, ports.ErrWorkspaceBranchCheckedOutElsewhere) && cfg.Kind == domain.KindOrchestrator && cfg.Branch == "" {
 			// Leave the occupied worktree intact; the adapter selects an unused suffix.
 			workspaceCfg.FreshBranch = true
@@ -6083,6 +6100,9 @@ func (m *Manager) restoreSessionWorkspace(ctx context.Context, project domain.Pr
 		if err != nil {
 			return ports.WorkspaceInfo{}, err
 		}
+		if reviewSession(rec) {
+			ws.RepoPath = rec.Metadata.WorkspaceRepoPath
+		}
 		if err := m.restoreAttachments(ctx, rec.ID, ws); err != nil {
 			return ports.WorkspaceInfo{}, errors.Errorf("restore attachments: %w", err)
 		}
@@ -7778,6 +7798,9 @@ func (m *Manager) spawnTexts(ctx context.Context, cfg ports.SpawnConfig, session
 	if err != nil {
 		return "", "", spawnAttribution{}, err
 	}
+	if cfg.ReviewPath != "" {
+		project.Config.ReviewCheckout = true
+	}
 	if cfg.Kind != domain.KindWorker || cfg.IssueID != "" || strings.TrimSpace(cfg.IssueContext) != "" || cfg.PRTask {
 		project.Config.DisablePRInstructions = false
 	}
@@ -7819,8 +7842,8 @@ func (m *Manager) projectSystemPrompt(ctx context.Context, project domain.Projec
 		if err != nil {
 			return "", err
 		}
-		if rec.Metadata.WorkspacePath != "" {
-			project.Config.ReviewCheckout = ports.IsReviewDirectory(projectID, rec.Metadata.WorkspacePath)
+		if rec.Metadata.WorkspacePath != "" || reviewSession(rec) {
+			project.Config.ReviewCheckout = reviewSession(rec)
 		}
 	}
 	if kind == domain.KindSubagent {
@@ -7828,7 +7851,11 @@ func (m *Manager) projectSystemPrompt(ctx context.Context, project domain.Projec
 		if err != nil {
 			return "", err
 		}
-		return m.subagentSystemPrompt(ctx, project, projectID, sessionID, !rec.BorrowsWorkspace())
+		ws, err := m.sessionWorkspace(ctx, rec)
+		if err != nil {
+			return "", err
+		}
+		return m.subagentSystemPrompt(ctx, project, projectID, sessionID, !rec.BorrowsWorkspace(), ws)
 	}
 	// The first-run chat's agent answers questions and may add a first
 	// project; it gets the onboarding guide instead of the worker role and none
@@ -7842,6 +7869,13 @@ func (m *Manager) projectSystemPrompt(ctx context.Context, project domain.Projec
 		Project:    promptProjectContext(projectID, project),
 	}
 
+	if cfg.Project.ReviewCheckout && rec.Metadata.WorkspaceRepoPath != "" {
+		path, err := registeredReviewPath(ctx, project.Path, rec.Metadata.WorkspaceRepoPath)
+		if err != nil {
+			return "", err
+		}
+		cfg.Project.Path = path
+	}
 	switch kind {
 	case domain.KindOrchestrator:
 		rules, err := buildProjectRules(projectRulesConfig{

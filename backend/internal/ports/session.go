@@ -64,6 +64,7 @@ type SpawnConfig struct {
 	Branch       string
 	// BaseBranch replaces the project's default for an ordinary repository session.
 	BaseBranch       string
+	ReviewPath       string
 	PRTask           bool
 	RequireNewBranch bool
 	Prompt           string

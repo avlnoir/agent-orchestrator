@@ -480,7 +480,16 @@ func callProjectInstructionsGet(ctx context.Context, s *server, args map[string]
 	if err != nil {
 		return nil, err
 	}
-	return projectInstructionsPayload(projectID, cfg), nil
+	out := projectInstructionsPayload(projectID, cfg)
+	local, _ := cfg["localGit"].(bool)
+	review, _ := cfg["reviewCheckout"].(bool)
+	out["localGit"], out["reviewCheckout"] = local || review, review
+	base, _ := cfg["defaultBranch"].(string)
+	if base == "" {
+		base = "auto"
+	}
+	out["defaultBranch"] = base
+	return out, nil
 }
 
 func callProjectInstructionsUpdate(ctx context.Context, s *server, args map[string]any) (any, error) {
@@ -560,9 +569,12 @@ func callSubagentStart(ctx context.Context, s *server, args map[string]any) (any
 }
 
 func callSessionSpawn(ctx context.Context, s *server, args map[string]any) (any, error) {
+	if _, provided := args["reviewPath"]; provided && stringArg(args, "reviewPath") == "" {
+		return nil, errors.New("reviewPath must be an absolute checkout path")
+	}
 	caller := callerSession()
 	body := map[string]any{"parentSessionId": caller, "async": true}
-	for _, name := range []string{"prompt", "projectId", "kind", "harness", "model", "effort", "mode", "branch", "baseBranch"} {
+	for _, name := range []string{"prompt", "projectId", "kind", "harness", "model", "effort", "mode", "branch", "baseBranch", "reviewPath"} {
 		if value := stringArg(args, name); value != "" {
 			body[name] = value
 		}

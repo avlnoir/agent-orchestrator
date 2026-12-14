@@ -758,9 +758,10 @@ type SpawnSessionRequest struct {
 	AwaitResult bool                `json:"awaitResult,omitempty"`
 	Harness     domain.AgentHarness `json:"harness,omitempty" enum:"claude-code,codex,aider,opencode,opencode-v2,grok,droid,amp,agy,crush,cursor,qwen,gemini,copilot,goose,auggie,continue,devin,cline,kimi,muse,kiro,kilocode,vibe,pi,kimchi,omp,fx,prime-agent,autohand,unreal-agent,codewhale,mimo-code,minimax-code,deepseek-harness,openhands,command-code,mastra-code,docker-agent,memcode,hermes,stakpak,open-interpreter,tau"`
 	Branch      string              `json:"branch,omitempty"`
-	// BaseBranch starts the session's branch from this branch instead of the
-	// project's default, to stack its work on another pull request.
+	// BaseBranch replaces the project's default branch for this session.
 	BaseBranch string `json:"baseBranch,omitempty" maxLength:"255"`
+	// PRTask keeps PR guidance when the client will claim a PR after spawn. It grants no publishing authority.
+	PRTask bool `json:"prTask,omitempty"`
 	// Mode picks the conversation controller: chat talks to the agent over a
 	// structured connection, tui opens the agent's native terminal interface.
 	// Omitted resolves to the daemon-owned preference, which defaults to Chat for

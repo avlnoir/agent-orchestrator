@@ -11932,6 +11932,7 @@ export interface components {
             canonicalRepoURL?: string;
             containerReap?: components["schemas"]["ContainerReapConfig"];
             defaultBranch?: string;
+            disablePRInstructions?: boolean;
             env?: {
                 [key: string]: string;
             };
@@ -13510,6 +13511,7 @@ export interface components {
             mode?: "chat" | "tui";
             model?: string;
             parentSessionId?: string;
+            prTask?: boolean;
             projectId?: string;
             prompt?: string;
             /** @enum {string} */

@@ -333,6 +333,10 @@ func TestSpawnClaimPR_Draft(t *testing.T) {
 		case r.Method == http.MethodPost && r.URL.Path == "/api/v1/agents/readiness/ensure":
 			_, _ = io.WriteString(w, authorizedAgentsJSON("codex"))
 		case r.Method == http.MethodPost && r.URL.Path == "/api/v1/sessions":
+			var spawn spawnRequest
+			if err := json.NewDecoder(r.Body).Decode(&spawn); err != nil || !spawn.PRTask {
+				t.Errorf("spawn should keep PR instructions for a pending claim: prTask=%v, err=%v", spawn.PRTask, err)
+			}
 			_, _ = io.WriteString(w, `{"session":{"id":"demo-9","status":"idle"}}`)
 		case r.Method == http.MethodPost && r.URL.Path == "/api/v1/sessions/demo-9/pr/claim":
 			var req claimPRRequest

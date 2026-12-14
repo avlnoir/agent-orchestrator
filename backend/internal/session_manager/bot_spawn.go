@@ -179,7 +179,7 @@ func (m *Manager) spawnBot(ctx context.Context, cfg ports.SpawnConfig) (domain.S
 		m.rollbackSpawnSeedRowAfterFailure(ctx, id)
 		return domain.SessionRecord{}, 0, 0, wrapSpawnStage(id, ErrWorkspaceCreate, err)
 	}
-	prompt := buildPrompt(cfg)
+	prompt := buildPrompt(cfg, false)
 	systemPrompt := m.botSystemPrompt(ctx, src, id, cfg.RequestedOutput, true)
 	systemPromptFile, err := m.prepareSystemPromptFile(id, cfg.Harness, systemPrompt)
 	if err != nil {

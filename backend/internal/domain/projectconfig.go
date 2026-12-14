@@ -109,7 +109,8 @@ type ProjectConfig struct {
 	// each fix it pushes. When unset (the default), workers are still taught
 	// the feature but check with the user or orchestrator before using it.
 	// Read at spawn, when the worker prompt is built.
-	WorkersRequestReview bool `json:"workersRequestReview,omitempty"`
+	WorkersRequestReview  bool `json:"workersRequestReview,omitempty"`
+	DisablePRInstructions bool `json:"disablePRInstructions,omitempty"`
 
 	// BrowserTemporary opens every session's desktop browser in a Temporary,
 	// signed-out profile that is cleared when the session ends, instead of the

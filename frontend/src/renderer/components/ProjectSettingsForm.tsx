@@ -164,6 +164,7 @@ function SettingsBody({ project, projectId, hostId, hostConnected, onSaved, sect
 		reviewerPermissions: config.reviewers?.[0]?.agentConfig?.permissions ?? config.agentConfig?.permissions ?? "",
 		autoReview: config.autoReview ?? false,
 		workersRequestReview: config.workersRequestReview ?? false,
+		prInstructions: !config.disablePRInstructions,
 		browserTemporary: config.browserTemporary ?? false,
 		attributionCommitTrailer: !config.attribution?.disableCommitTrailer,
 		attributionPRFooter: !config.attribution?.disablePRFooter,
@@ -253,6 +254,7 @@ function SettingsBody({ project, projectId, hostId, hostConnected, onSaved, sect
 					),
 					autoReview: values.autoReview,
 					workersRequestReview: values.workersRequestReview || undefined,
+					disablePRInstructions: values.prInstructions === false || undefined,
 					// Opt-outs: an unset field means on, so only a switched-off part is stored.
 					attribution: blankToUndefined({
 						disableCommitTrailer: values.attributionCommitTrailer === false || undefined,
@@ -296,7 +298,7 @@ function SettingsBody({ project, projectId, hostId, hostConnected, onSaved, sect
 		}
 	};
 	return <ProjectSettingsEditor refreshOrchestratorDefaults initialValues={initialValues} section={section} disabled={!hostConnected}
-		capabilities={{ workflow: !isScratchProject, sessionPrefix: !isScratchProject, sessionPrefixPlaceholder: "orchestrator", intake: intakeVisible, reviewer: !isScratchProject, requiredAgents: true, workersRequestReview: !isScratchProject, browserTemporary: !hostId, attribution: !isScratchProject && !hostId && !!settings?.commitAttribution }}
+		capabilities={{ workflow: !isScratchProject, sessionPrefix: !isScratchProject, sessionPrefixPlaceholder: "orchestrator", intake: intakeVisible, reviewer: !isScratchProject, requiredAgents: true, workersRequestReview: !isScratchProject, prInstructions: !isScratchProject, browserTemporary: !hostId, attribution: !isScratchProject && !hostId && !!settings?.commitAttribution }}
 		details={[{ label: t("settings.project.path"), value: project.path, href: hostId ? undefined : `file://${encodeURI(project.path)}` }, { label: t("settings.project.repo"), value: project.repo || "—", href: project.repo ? repositoryHref(project.repo) : undefined }]}
 		workspaceRepos={project.kind === "workspace" ? project.workspaceRepos ?? [] : undefined} repository={project.repo}
 		modelScope={() => ""} defaultReviewer={(draft) => WORKER_DEFAULT_REVIEWERS[draft.workerAgent] ?? "claude-code"}
@@ -343,6 +345,7 @@ function scratchSupportedConfig(config: ProjectConfig): ProjectConfig {
 		reviewers: _reviewers,
 		autoReview: _legacyAutoReview,
 		workersRequestReview: _workersRequestReview,
+		disablePRInstructions: _disablePRInstructions,
 		trackerIntake: _trackerIntake,
 		...supported
 	} = config as ProjectConfig;

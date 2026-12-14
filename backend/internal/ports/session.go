@@ -62,10 +62,9 @@ type SpawnConfig struct {
 	Kind         domain.SessionKind
 	Harness      domain.AgentHarness
 	Branch       string
-	// BaseBranch starts the session's branch from this branch instead of the
-	// project's default, and its pull request is meant to target it: stacking
-	// on another PR. Only ordinary repository projects can honor it.
+	// BaseBranch replaces the project's default for an ordinary repository session.
 	BaseBranch       string
+	PRTask           bool
 	RequireNewBranch bool
 	Prompt           string
 	// AgentConfig overrides the resolved project/role agent config for this

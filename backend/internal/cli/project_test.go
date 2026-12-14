@@ -290,10 +290,11 @@ func TestProjectSetConfig_FlagsUpdateOnlyChangedFields(t *testing.T) {
 	}{
 		{
 			name: "changed flags overwrite only their fields",
-			args: []string{"--session-prefix", "new", "--model", "m2"},
+			args: []string{"--session-prefix", "new", "--model", "m2", "--disable-pr-instructions"},
 			change: func(cfg *domain.ProjectConfig) {
 				cfg.SessionPrefix = "new"
 				cfg.AgentConfig.Model = "m2"
+				cfg.DisablePRInstructions = true
 			},
 		},
 		{

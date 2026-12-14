@@ -1222,6 +1222,34 @@ describe("ProjectSettingsForm", () => {
 		}
 	});
 
+	it.each([false, true])("toggles worker PR instructions independently of automation (disabled: %s)", async (disabled) => {
+		mockProject({
+			id: "proj-1",
+			name: "Project One",
+			kind: "single_repo",
+			path: "/repo/project-one",
+			repo: "git@github.com:acme/project-one.git",
+			defaultBranch: "main",
+			config: {
+				worker: { agent: "codex" },
+				orchestrator: { agent: "claude-code" },
+				disablePRInstructions: disabled || undefined,
+				autoReview: true,
+				autoInjectCI: false,
+				autoInjectReview: false,
+			},
+		});
+		renderSettings("proj-1", undefined, "general");
+		const toggle = await screen.findByRole("switch", { name: "Include PR/MR instructions in worker prompts" });
+		expect(toggle).toHaveAttribute("aria-checked", String(!disabled));
+		await userEvent.click(toggle);
+		submitSettings();
+		await waitFor(() => expect(putMock).toHaveBeenCalledTimes(1));
+		const config = putMock.mock.calls[0]?.[1]?.body.config;
+		expect(config?.disablePRInstructions).toBe(disabled ? undefined : true);
+		expect(config).toMatchObject({ autoReview: true, autoInjectCI: false, autoInjectReview: false });
+	});
+
 	it("loads and saves whether workers request an AO review", async () => {
 		mockProject({
 			id: "proj-1",

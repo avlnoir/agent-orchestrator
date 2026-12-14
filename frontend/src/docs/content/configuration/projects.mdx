@@ -41,6 +41,7 @@ ao project rm <project-id>
 | --- | --- |
 | `canonicalRepoURL` | Trusted upstream for numeric PR claims. It does not change where Orchestrator checks out or pushes. |
 | `autoReview` | Default automatic-review setting copied to new worker sessions. |
+| `disablePRInstructions` | Set to `true` to omit PR/MR workflow and built-in review instructions for ordinary project workers. Use `ao project set-config <project-id> --disable-pr-instructions` or turn off **Include PR/MR instructions in worker prompts** in project settings. With this option, `--base` names the starting branch without asking for a stacked PR. Tasks started with `--issue` or `--claim-pr` keep the usual guidance. This only changes prompts. Git remotes, worktrees, publishing restrictions and automation settings are unchanged. |
 | `workersRequestReview` | When `true`, new workers request an Orchestrator review of their own PR once it is ready, and again after each fix. When unset, workers ask the user or orchestrator before starting one. |
 | `defaultBranch` | Base branch for new Git worktrees. Defaults to `auto`. |
 | `sessionPrefix` | Prefix for generated session identifiers. |

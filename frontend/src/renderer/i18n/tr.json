@@ -2955,6 +2955,8 @@
 	"settings.project.reviewers": "İnceleyiciler",
 	"settings.project.autoReview": "Otomatik inceleme",
 	"settings.project.autoReviewToggle": "PR'leri otomatik incele",
+	"settings.project.prInstructionsDescription": "Git kullanan ancak PR açmayan projelerde kapatın. Bir sorun veya PR ile bağlantılı görevlerin talimatları korunur. Otomasyon ayarları değişmez.",
+	"settings.project.prInstructionsToggle": "Çalışan istemlerine PR/MR talimatlarını ekle",
 	"settings.project.workersRequestReviewDescription": "Açıldığında, yeni çalışanlar kendi PR'ları hazır olduğunda ve her düzeltmeden sonra bir Orchestrator incelemesi başlatır. Kapatıldığında, incelemeyi başlatmadan önce sorarlar.",
 	"settings.project.workersRequestReviewToggle": "Çalışanlar yerleşik inceleme istesin",
 	"settings.project.browser": "Tarayıcı",

@@ -34353,6 +34353,8 @@ components:
           $ref: '#/components/schemas/ContainerReapConfig'
         defaultBranch:
           type: string
+        disablePRInstructions:
+          type: boolean
         env:
           additionalProperties:
             type: string
@@ -38309,6 +38311,8 @@ components:
           type: string
         parentSessionId:
           type: string
+        prTask:
+          type: boolean
         projectId:
           type: string
         prompt:

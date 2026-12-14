@@ -7605,13 +7605,14 @@ func isDefaultDevDataDir(dataDir string) bool {
 	return filepath.Clean(got) == filepath.Clean(want)
 }
 
-func buildPrompt(cfg ports.SpawnConfig) string {
+func buildPrompt(cfg ports.SpawnConfig, disablePRInstructions bool) string {
 	return buildTaskPrompt(taskPromptConfig{
-		Role:         promptRoleForKind(cfg.Kind),
-		Prompt:       cfg.Prompt,
-		IssueID:      string(cfg.IssueID),
-		IssueContext: cfg.IssueContext,
-		BaseBranch:   cfg.BaseBranch,
+		Role:                  promptRoleForKind(cfg.Kind),
+		Prompt:                cfg.Prompt,
+		IssueID:               string(cfg.IssueID),
+		IssueContext:          cfg.IssueContext,
+		BaseBranch:            cfg.BaseBranch,
+		DisablePRInstructions: disablePRInstructions,
 	})
 }
 
@@ -7642,7 +7643,8 @@ func promptProjectContext(projectID domain.ProjectID, project domain.ProjectReco
 		DefaultBranch: cfg.DefaultBranch,
 		Path:          project.Path,
 
-		WorkersRequestReview: cfg.WorkersRequestReview,
+		WorkersRequestReview:  cfg.WorkersRequestReview,
+		DisablePRInstructions: cfg.DisablePRInstructions,
 	}
 }
 
@@ -7746,7 +7748,14 @@ func (m *Manager) buildSpawnTexts(ctx context.Context, cfg ports.SpawnConfig, se
 // spawnTexts is buildSpawnTexts that also returns the spawn's attribution
 // decision, made before the first prompt asks for the footer.
 func (m *Manager) spawnTexts(ctx context.Context, cfg ports.SpawnConfig, sessionID domain.SessionID) (prompt, systemPrompt string, attr spawnAttribution, err error) {
-	prompt = buildPrompt(cfg)
+	project, err := m.loadProject(ctx, cfg.ProjectID)
+	if err != nil {
+		return "", "", spawnAttribution{}, err
+	}
+	if cfg.Kind != domain.KindWorker || cfg.IssueID != "" || strings.TrimSpace(cfg.IssueContext) != "" || cfg.PRTask {
+		project.Config.DisablePRInstructions = false
+	}
+	prompt = buildPrompt(cfg, project.Config.DisablePRInstructions)
 	if cfg.Fork != nil {
 		// The lineage row is written after spawn returns, so name the
 		// original here; restores read it from the lineage.
@@ -7754,7 +7763,7 @@ func (m *Manager) spawnTexts(ctx context.Context, cfg ports.SpawnConfig, session
 	}
 	// Decide attribution once, before the first prompt asks for the footer.
 	attr = m.recordSpawnAttribution(ctx, cfg.ProjectID, sessionID)
-	systemPrompt, err = m.buildSystemPrompt(ctx, cfg.Kind, cfg.ProjectID, sessionID, cfg.RequestedOutput, domain.NormalizeSessionMode(cfg.RequestedMode) == domain.SessionModeChat)
+	systemPrompt, err = m.projectSystemPrompt(ctx, project, cfg.Kind, cfg.ProjectID, sessionID, cfg.RequestedOutput, domain.NormalizeSessionMode(cfg.RequestedMode) == domain.SessionModeChat)
 	if err != nil {
 		return "", "", spawnAttribution{}, err
 	}
@@ -7773,6 +7782,10 @@ func (m *Manager) buildSystemPrompt(ctx context.Context, kind domain.SessionKind
 	if err != nil {
 		return "", err
 	}
+	return m.projectSystemPrompt(ctx, project, kind, projectID, sessionID, requestedOutput, chat)
+}
+
+func (m *Manager) projectSystemPrompt(ctx context.Context, project domain.ProjectRecord, kind domain.SessionKind, projectID domain.ProjectID, sessionID domain.SessionID, requestedOutput domain.RequestedOutput, chat bool) (string, error) {
 	if kind == domain.KindSubagent {
 		rec, err := m.getRecord(ctx, sessionID)
 		if err != nil {
@@ -7814,7 +7827,14 @@ func (m *Manager) buildSystemPrompt(ctx context.Context, kind domain.SessionKind
 				cfg.OrchestratorSessionID = string(orchestratorID)
 			}
 		}
-		parentID, err := m.reportingParent(ctx, sessionID)
+		rec, _, err := m.store.GetSession(ctx, sessionID)
+		if err != nil {
+			return "", err
+		}
+		if rec.IssueID != "" || rec.OutputType.HasPR() {
+			cfg.Project.DisablePRInstructions = false
+		}
+		parentID, err := m.reportingParent(ctx, rec.ParentSessionID)
 		if err != nil {
 			return "", err
 		}
@@ -7861,7 +7881,7 @@ func (m *Manager) buildSystemPrompt(ctx context.Context, kind domain.SessionKind
 	if privacy := macPrivacyPromptFor(chat, desktopOwnedDaemon()); privacy != "" {
 		cfg.AdditionalSections = append(cfg.AdditionalSections, privacy)
 	}
-	if projectID != "" && m.sessionPRFooter(ctx, project, sessionID) {
+	if projectID != "" && (kind != domain.KindWorker || !cfg.Project.DisablePRInstructions) && m.sessionPRFooter(ctx, project, sessionID) {
 		cfg.AdditionalSections = append(cfg.AdditionalSections, prAttributionPrompt())
 	}
 	if artifactPrompt := strings.TrimSpace(m.artifactPrompt(sessionID, chat)); artifactPrompt != "" && !onboarding {
@@ -7969,12 +7989,11 @@ func (m *Manager) activeOrchestratorSessionID(ctx context.Context, project domai
 	return "", false, nil
 }
 
-func (m *Manager) reportingParent(ctx context.Context, id domain.SessionID) (domain.SessionID, error) {
-	rec, found, err := m.store.GetSession(ctx, id)
-	if err != nil || !found || rec.ParentSessionID == "" {
-		return "", err
+func (m *Manager) reportingParent(ctx context.Context, parentID domain.SessionID) (domain.SessionID, error) {
+	if parentID == "" {
+		return "", nil
 	}
-	parent, found, err := m.store.GetSession(ctx, rec.ParentSessionID)
+	parent, found, err := m.store.GetSession(ctx, parentID)
 	if err != nil || !found || parent.Kind == domain.KindOrchestrator || parent.IsTerminated {
 		return "", err
 	}

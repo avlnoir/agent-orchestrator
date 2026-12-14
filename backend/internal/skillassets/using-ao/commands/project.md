@@ -185,6 +185,7 @@ ao project set-config <id> [flags]
 | `--clear` | Clear all config | - |
 | `--config-json string` | Full config as a JSON object (overrides field flags) | - |
 | `--default-branch string` | Base branch new session worktrees are created from | - |
+| `--disable-pr-instructions` | Omit PR/MR workflow guidance for workers without a linked issue or PR. Use `--disable-pr-instructions=false` to restore it. | Disabled |
 | `--env stringArray` | Env var `KEY=VALUE` forwarded into sessions (repeatable) | - |
 | `--json` | Output the updated project as JSON | - |
 | `--model string` | Agent model override (e.g. `claude-opus-4-5`) | - |

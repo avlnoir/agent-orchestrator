@@ -3443,6 +3443,62 @@ func TestSpawnWorkspaceRecordFailurePreservesDirtyWorkspace(t *testing.T) {
 
 }
 
+func TestWorkerPRInstructions(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		disabled bool
+		issue    domain.IssueID
+		claim    bool
+		linked   bool
+		wantPR   bool
+	}{
+		{name: "default", wantPR: true},
+		{name: "mailing list", disabled: true},
+		{name: "issue", disabled: true, issue: "42", wantPR: true},
+		{name: "claim after spawn", disabled: true, claim: true, wantPR: true},
+		{name: "resume a claimed PR", disabled: true, linked: true, wantPR: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			m, st, _, _ := newManager()
+			project := st.projects["mer"]
+			project.RepoOriginURL = "https://github.com/acme/mer"
+			project.Config.DefaultBranch = "main"
+			project.Config.AgentRules = "Follow the project rules for patch review."
+			project.Config.WorkersRequestReview = true
+			project.Config.DisablePRInstructions = tc.disabled
+			st.projects["mer"] = project
+			cfg := ports.SpawnConfig{ProjectID: "mer", Kind: domain.KindWorker, Prompt: "Review patches", BaseBranch: "integration", IssueID: tc.issue, PRTask: tc.claim}
+			var prompt, system string
+			var err error
+			if tc.linked {
+				st.sessions["mer-1"] = domain.SessionRecord{ID: "mer-1", ProjectID: "mer", Kind: domain.KindWorker, OutputType: domain.SessionOutputPR}
+				system, err = m.buildSystemPrompt(ctx, cfg.Kind, cfg.ProjectID, "mer-1", "", true)
+			} else {
+				prompt, system, err = m.buildSpawnTexts(ctx, cfg, "mer-1")
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !tc.linked && (!strings.Contains(prompt, "`integration`") || strings.Contains(prompt, "Open your pull request") != tc.wantPR) {
+				t.Errorf("unexpected task prompt: %q", prompt)
+			}
+			for _, text := range []string{"## Git and PRs/MRs", "## Native Review", "ao session claim-pr", "--pr-created", "session's namespace", "ao review trigger", "if CI fails, fix it"} {
+				if strings.Contains(system, text) != tc.wantPR {
+					t.Errorf("expected presence of %q = %v", text, tc.wantPR)
+				}
+			}
+			for _, text := range []string{project.RepoOriginURL, "Default branch: main", project.Config.AgentRules, worktreeRule, "ao report --done", publishingScopePrompt()} {
+				if !strings.Contains(system, text) {
+					t.Errorf("missing %q", text)
+				}
+			}
+			if tc.disabled && !tc.wantPR && strings.Contains(system, "No remote repository") {
+				t.Error("remote was incorrectly described as missing")
+			}
+		})
+	}
+}
+
 func TestSpawn_ReturnsFinalPromptByteMetrics(t *testing.T) {
 	m, _, _, _ := newManager()
 	cfg := ports.SpawnConfig{ProjectID: "mer", Kind: domain.KindWorker, Harness: domain.HarnessClaudeCode}

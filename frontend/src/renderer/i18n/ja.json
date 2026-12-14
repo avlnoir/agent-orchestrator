@@ -4441,6 +4441,8 @@
 	"inspector.workersNeedYou_other": "{{count}} 件が対応待ち",
 	"settings.project.autoReview": "Auto review",
 	"settings.project.autoReviewToggle": "Auto review PRs",
+	"settings.project.prInstructionsDescription": "Git を使い、プルリクエストを使わない場合はオフにできます。Issue や PR に紐づくタスクの手順と自動化の設定は変わりません。",
+	"settings.project.prInstructionsToggle": "ワーカーのプロンプトに PR/MR の手順を含める",
 	"settings.project.workersRequestReviewDescription": "When enabled, new workers start an Orchestrator review of their own PR once it is ready, and again after each fix. When disabled, workers ask before starting one.",
 	"settings.project.workersRequestReviewToggle": "Workers request a built-in review",
 	"settings.project.browser": "ブラウザー",

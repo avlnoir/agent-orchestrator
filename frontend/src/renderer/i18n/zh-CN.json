@@ -4423,6 +4423,8 @@
 	"inspector.workersNeedYou_other": "{{count}} 个需要你处理",
 	"settings.project.autoReview": "Auto review",
 	"settings.project.autoReviewToggle": "Auto review PRs",
+	"settings.project.prInstructionsDescription": "使用 Git 但不通过 PR 提交的项目可关闭此项。关联 Issue 或 PR 的任务仍会保留相关指令。此项不改变自动化设置。",
+	"settings.project.prInstructionsToggle": "在 Worker 提示词中加入 PR/MR 工作流指令",
 	"settings.project.workersRequestReviewDescription": "When enabled, new workers start an Orchestrator review of their own PR once it is ready, and again after each fix. When disabled, workers ask before starting one.",
 	"settings.project.workersRequestReviewToggle": "Workers request a built-in review",
 	"settings.project.browser": "浏览器",

@@ -4563,6 +4563,8 @@
 	"inspector.workersNeedYou_other": "{{count}} te necesitan",
 	"settings.project.autoReview": "Auto review",
 	"settings.project.autoReviewToggle": "Auto review PRs",
+	"settings.project.prInstructionsDescription": "Desactiva esta opción si usas Git sin solicitudes de incorporación. Las tareas vinculadas a una incidencia o PR conservan las instrucciones. No cambia la automatización.",
+	"settings.project.prInstructionsToggle": "Incluir instrucciones de PR/MR en los prompts de los agentes",
 	"settings.project.workersRequestReviewDescription": "When enabled, new workers start an Orchestrator review of their own PR once it is ready, and again after each fix. When disabled, workers ask before starting one.",
 	"settings.project.workersRequestReviewToggle": "Workers request a built-in review",
 	"settings.project.browser": "Navegador",

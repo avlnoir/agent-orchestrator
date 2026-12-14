@@ -416,6 +416,9 @@ func (m *Service) Add(ctx context.Context, in AddInput) (Project, error) {
 		Config:       projectConfig,
 	}
 	if in.AsWorkspace {
+		if row.Config.UsesLocalGit() {
+			return Project{}, apierr.Invalid("INVALID_PROJECT_CONFIG", "Local Git requires a single repository", nil)
+		}
 		repos, err := prepareWorkspaceProject(ctx, path, domain.ProjectID(row.ID), registeredAt)
 		if err != nil {
 			return Project{}, err
@@ -908,6 +911,9 @@ func (m *Service) UpdateSettings(ctx context.Context, id domain.ProjectID, in Up
 			return Project{}, apierr.Invalid("INVALID_PROJECT_CONFIG", err.Error(), nil)
 		}
 	}
+	if in.Config.UsesLocalGit() && row.Kind.WithDefault() != domain.ProjectKindSingleRepo {
+		return Project{}, apierr.Invalid("INVALID_PROJECT_CONFIG", "Local Git requires a single repository", nil)
+	}
 	if err := in.Config.ValidateCanonicalRepository(row.RepoOriginURL); err != nil {
 		return Project{}, apierr.Invalid("INVALID_PROJECT_CONFIG", err.Error(), nil)
 	}
@@ -950,6 +956,9 @@ func (m *Service) SetConfig(ctx context.Context, id domain.ProjectID, in SetConf
 		if err := validateScratchProjectConfig(in.Config); err != nil {
 			return Project{}, apierr.Invalid("INVALID_PROJECT_CONFIG", err.Error(), nil)
 		}
+	}
+	if in.Config.UsesLocalGit() && row.Kind.WithDefault() != domain.ProjectKindSingleRepo {
+		return Project{}, apierr.Invalid("INVALID_PROJECT_CONFIG", "Local Git requires a single repository", nil)
 	}
 	if err := in.Config.ValidateCanonicalRepository(row.RepoOriginURL); err != nil {
 		return Project{}, apierr.Invalid("INVALID_PROJECT_CONFIG", err.Error(), nil)

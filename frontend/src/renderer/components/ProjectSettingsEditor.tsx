@@ -6,7 +6,7 @@ import { useTranslation } from "react-i18next";
 import type { ProjectSettingsSaveState, ProjectSettingsSection as SettingsSection } from "./ProjectSettingsForm";
 import { deriveRepoHost, deriveRepoPath, IntakeFields, intakeNeedsRule } from "./IntakeFields";
 import { ProductExternalLink } from "./ProductExternalLink";
-import { AgentModelField, ProjectAttributionToggles, ProjectAutoReviewToggle, ProjectBrowserStartSelect, ProjectCoAuthorCommitsToggle, ProjectPRInstructionsToggle, ProjectWorkersRequestReviewToggle } from "./settings/ProjectAgentRoleControls";
+import { AgentModelField, ProjectAttributionToggles, ProjectAutoReviewToggle, ProjectBrowserStartSelect, ProjectCoAuthorCommitsToggle, ProjectPRInstructionsToggle, ProjectToggleRow, ProjectWorkersRequestReviewToggle } from "./settings/ProjectAgentRoleControls";
 import { SettingsOptionMenu } from "./settings/SettingsOptionMenu";
 import { Button } from "./ui/button";
 
@@ -30,6 +30,8 @@ export type ProjectSettingsDraft = {
 	orchestratorPermissions: string;
 	reviewerPermissions: string;
 	autoReview: boolean;
+	localGit?: boolean;
+	reviewCheckout?: boolean;
 	prInstructions?: boolean;
 	/** Local-only: workers may ask AO to review their own PRs. */
 	workersRequestReview?: boolean;
@@ -65,6 +67,7 @@ type Capabilities = {
 	intake: boolean;
 	reviewer: boolean;
 	requiredAgents: boolean;
+	localGit?: boolean;
 	prInstructions?: boolean;
 	workersRequestReview?: boolean;
 	browserTemporary?: boolean;
@@ -259,16 +262,18 @@ export function ProjectSettingsEditor({ initialValues, section, capabilities, de
 				</ProjectSettingsSection>}
 				{capabilities.workflow && <>
 					<ProjectSettingsSection title={t("settings.project.worktrees")} grouped>
+						{capabilities.localGit && settingRow("localGit", ["localGit"], <ProjectToggleRow id="project-local-git" label={t("settings.project.localGit")} description={t("settings.project.localGitDescription")} checked={!!draft.localGit} onCheckedChange={(localGit) => patch({ localGit })} />)}
+						{capabilities.localGit && settingRow("reviewCheckout", ["reviewCheckout"], <ProjectToggleRow id="project-review-checkout" label={t("settings.project.reviewCheckout")} description={t("settings.project.reviewCheckoutDescription")} checked={!!draft.reviewCheckout} onCheckedChange={(reviewCheckout) => patch({ reviewCheckout })} />)}
 						{settingRow("defaultBranch", ["defaultBranch"], <ProjectSettingsInputRow id="defaultBranch" label={t("settings.project.defaultBranch")} editLabel={t("settings.field.edit", { label: t("settings.project.defaultBranch") })} editIcon={<Pencil className="settings-inline-edit-icon" aria-hidden="true" />} value={draft.defaultBranch} placeholder={capabilities.requiredBranch ? undefined : "auto"} describedBy={inlineError && draft.defaultBranch !== savedValues.defaultBranch ? "setting-defaultBranch-feedback" : undefined} invalid={inlineError !== undefined && failed?.field === "defaultBranch"} onChange={(defaultBranch) => patch({ defaultBranch })} />)}
 						{capabilities.sessionPrefix && settingRow("sessionPrefix", ["sessionPrefix"], <ProjectSettingsInputRow id="sessionPrefix" label={t("settings.project.sessionPrefix")} editLabel={t("settings.field.edit", { label: t("settings.project.sessionPrefix") })} editIcon={<Pencil className="settings-inline-edit-icon" aria-hidden="true" />} value={draft.sessionPrefix} placeholder={capabilities.sessionPrefixPlaceholder ?? "ao"} describedBy={inlineError && draft.sessionPrefix !== savedValues.sessionPrefix ? "setting-sessionPrefix-feedback" : undefined} onChange={(sessionPrefix) => patch({ sessionPrefix })} />)}
 					</ProjectSettingsSection>
-					{capabilities.intake && <ProjectSettingsSection title={t("settings.project.issues")} grouped>{settingRow("intake", ["intakeEnabled", "intakeRepo", "intakeAssignee", "intakeLabel"], <IntakeFields variant="settings" description={intakeDescription} form={intake} onChange={(values) => patch({ intakeEnabled: values.enabled ?? draft.intakeEnabled, intakeRepo: values.repo ?? draft.intakeRepo, intakeAssignee: values.assignee ?? draft.intakeAssignee, intakeLabel: values.label ?? draft.intakeLabel })} repoPreview={{ value: draft.intakeRepo.trim() || deriveRepoPath(repository ?? ""), host: deriveRepoHost(repository ?? "") }} />)}{draft.intakeEnabled && intakeWarning ? <p className="px-(--settings-row-inset) text-xs text-warning" role="status">{intakeWarning}</p> : null}</ProjectSettingsSection>}
-					<ProjectSettingsSection title={t("settings.project.pullRequests")} grouped>
+					{!draft.localGit && !draft.reviewCheckout && capabilities.intake && <ProjectSettingsSection title={t("settings.project.issues")} grouped>{settingRow("intake", ["intakeEnabled", "intakeRepo", "intakeAssignee", "intakeLabel"], <IntakeFields variant="settings" description={intakeDescription} form={intake} onChange={(values) => patch({ intakeEnabled: values.enabled ?? draft.intakeEnabled, intakeRepo: values.repo ?? draft.intakeRepo, intakeAssignee: values.assignee ?? draft.intakeAssignee, intakeLabel: values.label ?? draft.intakeLabel })} repoPreview={{ value: draft.intakeRepo.trim() || deriveRepoPath(repository ?? ""), host: deriveRepoHost(repository ?? "") }} />)}{draft.intakeEnabled && intakeWarning ? <p className="px-(--settings-row-inset) text-xs text-warning" role="status">{intakeWarning}</p> : null}</ProjectSettingsSection>}
+					{!draft.localGit && !draft.reviewCheckout && <ProjectSettingsSection title={t("settings.project.pullRequests")} grouped>
 						{capabilities.prInstructions && settingRow("prInstructions", ["prInstructions"], <ProjectPRInstructionsToggle checked={draft.prInstructions ?? true} onCheckedChange={(prInstructions) => patch({ prInstructions })} />)}
 						{settingRow("autoReview", ["autoReview"], <ProjectAutoReviewToggle description={autoReviewDescription} checked={draft.autoReview} onCheckedChange={(autoReview) => patch({ autoReview })} />)}
 						{capabilities.workersRequestReview && settingRow("workersRequestReview", ["workersRequestReview"], <ProjectWorkersRequestReviewToggle checked={draft.workersRequestReview ?? false} onCheckedChange={(workersRequestReview) => patch({ workersRequestReview })} />)}
 						{capabilities.coAuthorCommits && settingRow("coAuthorCommits", ["coAuthorCommits"], <ProjectCoAuthorCommitsToggle checked={draft.coAuthorCommits ?? true} onCheckedChange={(coAuthorCommits) => patch({ coAuthorCommits })} />)}
-					</ProjectSettingsSection>
+					</ProjectSettingsSection>}
 					{capabilities.attribution && <ProjectSettingsSection title={t("settings.project.attribution")} grouped>
 						{settingRow("attribution", ["attributionCommitTrailer", "attributionPRFooter"], <ProjectAttributionToggles commitTrailer={draft.attributionCommitTrailer ?? true} prFooter={draft.attributionPRFooter ?? true} onChange={patch} />)}
 					</ProjectSettingsSection>}

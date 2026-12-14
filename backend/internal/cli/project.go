@@ -148,6 +148,8 @@ type projectConfig struct {
 	// WorkersRequestReview must round-trip through set-config so a CLI edit
 	// of another field never silently turns it off.
 	WorkersRequestReview  bool `json:"workersRequestReview,omitempty"`
+	LocalGit              bool `json:"localGit,omitempty"`
+	ReviewCheckout        bool `json:"reviewCheckout,omitempty"`
 	DisablePRInstructions bool `json:"disablePRInstructions,omitempty"`
 	// BrowserTemporary must round-trip through set-config like the other toggles.
 	BrowserTemporary bool             `json:"browserTemporary,omitempty"`
@@ -180,6 +182,8 @@ type projectSetConfigOptions struct {
 	symlink               []string
 	postCreate            []string
 	preRemove             []string
+	localGit              bool
+	reviewCheckout        bool
 	disablePRInstructions bool
 	trackerIntake         bool
 	trackerRepo           string
@@ -406,6 +410,8 @@ func newProjectSetConfigCommand(ctx *commandContext) *cobra.Command {
 	f.StringArrayVar(&opts.symlink, "symlink", nil, "Repo-relative path to symlink into workspaces (repeatable)")
 	f.StringArrayVar(&opts.postCreate, "post-create", nil, "Command to run after workspace creation (repeatable)")
 	f.StringArrayVar(&opts.preRemove, "pre-remove", nil, "Command to run before workspace removal (repeatable)")
+	f.BoolVar(&opts.localGit, "local-git", false, "Use local refs without automatic fetch, issue intake or PR workflows")
+	f.BoolVar(&opts.reviewCheckout, "review-checkout", false, "Review the existing project checkout from a private session directory, without a branch or worktree (implies local Git)")
 	f.BoolVar(&opts.disablePRInstructions, "disable-pr-instructions", false, "Omit PR/MR workflow instructions for workers without a linked issue or PR")
 	f.BoolVar(&opts.trackerIntake, "tracker-intake", false, "Opt this project into issue intake (GitHub or GitLab; provider inferred from git origin). Inert unless the daemon also has AO_TRACKER_INTAKE=on")
 	f.StringVar(&opts.trackerRepo, "tracker-repo", "", "Provider-native repo for issue intake (owner/repo or group/subgroup/repo; default: derive from git origin)")
@@ -423,7 +429,7 @@ var projectConfigFlags = []string{
 	"canonical-repo-url", "default-branch", "session-prefix", "model", "permission",
 	"worker-agent", "orchestrator-agent", "agent-rules", "agent-rules-file",
 	"orchestrator-rules", "orchestrator-rules-file", "reviewer-rules", "reviewer-rules-file", "env", "symlink", "post-create",
-	"pre-remove", "disable-pr-instructions", "tracker-intake", "tracker-repo", "tracker-assignee", "tracker-label", "reviewer",
+	"pre-remove", "local-git", "review-checkout", "disable-pr-instructions", "tracker-intake", "tracker-repo", "tracker-assignee", "tracker-label", "reviewer",
 }
 
 // buildProjectConfig turns the set-config flags into the typed config sent to
@@ -475,6 +481,12 @@ func buildProjectConfig(opts projectSetConfigOptions, changed func(name string) 
 	setIfChanged("tracker-repo", &cfg.TrackerIntake.Repo, opts.trackerRepo)
 	setIfChanged("tracker-assignee", &cfg.TrackerIntake.Assignee, opts.trackerAssignee)
 	setIfChanged("tracker-label", &cfg.TrackerIntake.Label, opts.trackerLabel)
+	if changed("local-git") {
+		cfg.LocalGit = opts.localGit
+	}
+	if changed("review-checkout") {
+		cfg.ReviewCheckout = opts.reviewCheckout
+	}
 	if changed("disable-pr-instructions") {
 		cfg.DisablePRInstructions = opts.disablePRInstructions
 	}

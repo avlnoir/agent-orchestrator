@@ -11936,11 +11936,13 @@ export interface components {
             env?: {
                 [key: string]: string;
             };
+            localGit?: boolean;
             orchestrator?: components["schemas"]["RoleOverride"];
             orchestratorRules?: string;
             orchestratorRulesFile?: string;
             postCreate?: string[];
             preRemove?: string[];
+            reviewCheckout?: boolean;
             reviewerRules?: string;
             reviewerRulesFile?: string;
             reviewers?: components["schemas"]["DomainReviewerConfig"][];

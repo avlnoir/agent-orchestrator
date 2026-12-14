@@ -307,6 +307,13 @@ func TestRestoreIdentityRequiresCapturedIDOutsideClaude(t *testing.T) {
 	}
 }
 
+func TestCodexReviewPermission(t *testing.T) {
+	want := []string{"--sandbox", "read-only", "--ask-for-approval", "on-request"}
+	if got := CodexPermissionArgs(PermissionAsk); !reflect.DeepEqual(got, want) {
+		t.Fatalf("review flags %q, want %q", got, want)
+	}
+}
+
 func TestPermissionPolicyForMode(t *testing.T) {
 	tests := map[SessionMode]PermissionPolicy{
 		SessionModeReadOnly: PermissionDefault,

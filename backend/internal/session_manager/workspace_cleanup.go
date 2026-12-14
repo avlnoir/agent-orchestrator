@@ -92,7 +92,7 @@ func ReplacementCleanupBudget(project domain.ProjectRecord) time.Duration {
 }
 
 func (m *Manager) runPreRemoveContext(ctx context.Context, projectID domain.ProjectID, workspacePath string) error {
-	if workspacePath == "" {
+	if workspacePath == "" || ports.IsReviewDirectory(projectID, workspacePath) {
 		return nil
 	}
 	project, err := m.loadProject(ctx, projectID)

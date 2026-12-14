@@ -110,6 +110,8 @@ type ProjectConfig struct {
 	// the feature but check with the user or orchestrator before using it.
 	// Read at spawn, when the worker prompt is built.
 	WorkersRequestReview  bool `json:"workersRequestReview,omitempty"`
+	LocalGit              bool `json:"localGit,omitempty"`
+	ReviewCheckout        bool `json:"reviewCheckout,omitempty"`
 	DisablePRInstructions bool `json:"disablePRInstructions,omitempty"`
 
 	// BrowserTemporary opens every session's desktop browser in a Temporary,
@@ -391,4 +393,8 @@ func validateRepoRelative(p string) error {
 		}
 	}
 	return nil
+}
+
+func (c ProjectConfig) UsesLocalGit() bool {
+	return c.LocalGit || c.ReviewCheckout
 }

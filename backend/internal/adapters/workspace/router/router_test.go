@@ -2,6 +2,10 @@ package router_test
 
 import (
 	"context"
+	"os"
+	"path/filepath"
+
+	"github.com/aoagents/agent-orchestrator/backend/internal/adapters/workspace/scratch"
 	"testing"
 
 	workspacerouter "github.com/aoagents/agent-orchestrator/backend/internal/adapters/workspace/router"
@@ -213,4 +217,40 @@ func TestRouterPreservesWorkspaceProjectDelegation(t *testing.T) {
 func TestErrorOriginStack(t *testing.T) {
 	_, err := workspacerouter.New(workspacerouter.Deps{}).RenameTaskBranch(context.Background(), ports.WorkspaceProjectInfo{}, "task")
 	errorstest.RequireOriginStack(t, err, "adapters/workspace/router")
+}
+
+func TestReviewSessionCleanupAfterProjectModeChange(t *testing.T) {
+	ctx := context.Background()
+	repo := t.TempDir()
+	sentinel := filepath.Join(repo, "uncommitted")
+	if err := os.WriteFile(sentinel, []byte("keep"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	owned, err := scratch.New(scratch.Options{ManagedRoot: t.TempDir()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	git := &recordingWorkspace{}
+	store := projectStore{projects: map[string]domain.ProjectRecord{"p": {ID: "p", Path: repo, Config: domain.ProjectConfig{ReviewCheckout: true}}}}
+	r := workspacerouter.New(workspacerouter.Deps{Git: git, Scratch: owned, Projects: store})
+	cfg := ports.WorkspaceConfig{ProjectID: "p", SessionID: "p-1", ReviewCheckout: true}
+	ws, err := r.Create(ctx, cfg)
+	if err != nil || ws.Path == repo || ws.Branch != "" || git.createCalls != 0 {
+		t.Fatalf("create: %+v %v", ws, err)
+	}
+	store.projects["p"] = domain.ProjectRecord{ID: "p", Path: repo}
+	cfg.Path, cfg.ReviewCheckout = ws.Path, false
+	restored, err := r.Restore(ctx, cfg)
+	if err != nil || restored.Path != ws.Path || git.restoreCalls != 0 {
+		t.Fatalf("restore: %+v %v", restored, err)
+	}
+	if err := r.ForceDestroy(ctx, restored); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(ws.Path); !os.IsNotExist(err) {
+		t.Fatalf("review directory remains: %v", err)
+	}
+	if data, err := os.ReadFile(sentinel); err != nil || string(data) != "keep" {
+		t.Fatalf("checkout changed: %q %v", data, err)
+	}
 }

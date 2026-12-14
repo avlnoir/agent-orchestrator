@@ -1250,6 +1250,20 @@ describe("ProjectSettingsForm", () => {
 		expect(config).toMatchObject({ autoReview: true, autoInjectCI: false, autoInjectReview: false });
 	});
 
+	it.each([["Local Git", "localGit"], ["Review existing checkout", "reviewCheckout"]])("saves %s without losing automation preferences", async (label, key) => {
+		mockProject({
+			id: "proj-1", name: "Project One", kind: "single_repo", path: "/repo/project-one",
+			repo: "git@github.com:acme/project-one.git", defaultBranch: "main",
+			config: { worker: { agent: "codex" }, orchestrator: { agent: "claude-code" }, autoReview: true, autoInjectCI: false },
+		});
+		renderSettings("proj-1", undefined, "general");
+		await userEvent.click(await screen.findByRole("switch", { name: label }));
+		expect(screen.queryByRole("switch", { name: "Include PR/MR instructions in worker prompts" })).toBeNull();
+		submitSettings();
+		await waitFor(() => expect(putMock).toHaveBeenCalledTimes(1));
+		expect(putMock.mock.calls[0]?.[1]?.body.config).toMatchObject({ [key]: true, autoReview: true, autoInjectCI: false });
+	});
+
 	it("loads and saves whether workers request an AO review", async () => {
 		mockProject({
 			id: "proj-1",

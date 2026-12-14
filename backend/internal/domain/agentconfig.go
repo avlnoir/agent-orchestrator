@@ -23,7 +23,7 @@ const (
 	PermissionModeAuto              PermissionMode = "auto"
 	PermissionModeBypassPermissions PermissionMode = "bypass-permissions"
 	// PermissionModeAsk is Codex's read-only sandbox, which asks before anything
-	// else. Only a subagent runs in it: Codex's default grants full access.
+	// else. Subagents and checkout reviews use it.
 	PermissionModeAsk PermissionMode = "ask"
 )
 

@@ -9,13 +9,27 @@ To start, choose **Add project** in the desktop sidebar, select a repository, ch
 
 Use Project Settings for interactive edits. The CLI's `set-config` command has the limits described in [Update from the CLI](#update-from-the-cli).
 
+## Local Git and shared review
+
+For a local single repository, open **General** and find **Worktrees**. Enable **Local Git** for patch development. Enable **Review existing checkout** for concurrent readers of the same source tree. Check the actual checkout and revision before review. A change to the checkout is visible to all readers.
+
+```sh
+ao project set-config linux --local-git
+ao spawn --project linux --name patch --base mm-unstable --branch mm/example --prompt "Prepare a local patch"
+ao project set-config linux --review-checkout
+ao spawn --project linux --name review --prompt "Review the current changes"
+ao project set-config linux --review-checkout=false --local-git=false
+```
+
+The settings apply to new tasks. Existing workspaces and conversation histories stay in place. Local Git does not block network access by agents, hooks, Git filters or other programs. Use a complete local clone for offline work.
+
 ## Project kinds
 
 <span id="choose-the-workspace" />
 
 | Kind | Use it for |
 | --- | --- |
-| Single repository | A normal Git project. Each session gets an isolated worktree. |
+| Single repository | A normal Git project. Each session gets an isolated worktree by default. |
 | Workspace | A root repository and its direct child repositories, managed together. |
 | Scratch | Work in a plain Orchestrator-managed directory without Git branches or pull requests. |
 
@@ -41,6 +55,8 @@ ao project rm <project-id>
 | --- | --- |
 | `canonicalRepoURL` | Trusted upstream for numeric PR claims. It does not change where Orchestrator checks out or pushes. |
 | `autoReview` | Default automatic-review setting copied to new worker sessions. |
+| `localGit` | For a single repository, use local Git objects and skip automatic fetch, tracker intake and PR polling. New workers and orchestrators have local instructions and start with PR automation off. Choose a cached default or specify a local branch, tag or commit with `--base`. A missing base fails the task. |
+| `reviewCheckout` | Review the live project checkout, including uncommitted files, from a private session directory. Implies Local Git. No branch, worktree or project setup scripts. Omit `--base` and `--branch`. Codex starts read-only with approval on request. Other agents receive read-only instructions and retain their own permissions. |
 | `disablePRInstructions` | Set to `true` to omit PR/MR workflow and built-in review instructions for ordinary project workers. Use `ao project set-config <project-id> --disable-pr-instructions` or turn off **Include PR/MR instructions in worker prompts** in project settings. With this option, `--base` names the starting branch without asking for a stacked PR. Tasks started with `--issue` or `--claim-pr` keep the usual guidance. This only changes prompts. Git remotes, worktrees, publishing restrictions and automation settings are unchanged. |
 | `workersRequestReview` | When `true`, new workers request an Orchestrator review of their own PR once it is ready, and again after each fix. When unset, workers ask the user or orchestrator before starting one. |
 | `defaultBranch` | Base branch for new Git worktrees. Defaults to `auto`. |

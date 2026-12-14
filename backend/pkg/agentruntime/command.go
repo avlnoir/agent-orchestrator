@@ -30,6 +30,7 @@ type PermissionPolicy string
 // Provider-neutral permission policies.
 const (
 	PermissionDefault           PermissionPolicy = "default"
+	PermissionAsk               PermissionPolicy = "ask"
 	PermissionAcceptEdits       PermissionPolicy = "accept-edits"
 	PermissionAuto              PermissionPolicy = "auto"
 	PermissionBypassPermissions PermissionPolicy = "bypass-permissions"
@@ -161,7 +162,7 @@ func ClaudeSessionID(sessionID string) string {
 // provider's established default behavior.
 func NormalizePermissionPolicy(policy PermissionPolicy) PermissionPolicy {
 	switch policy {
-	case PermissionDefault, PermissionAcceptEdits, PermissionAuto, PermissionBypassPermissions:
+	case PermissionDefault, PermissionAsk, PermissionAcceptEdits, PermissionAuto, PermissionBypassPermissions:
 		return policy
 	default:
 		return PermissionDefault
@@ -199,6 +200,8 @@ func ClaudePermissionArgs(policy PermissionPolicy) []string {
 // CodexPermissionArgs maps AO policy onto Codex approval flags.
 func CodexPermissionArgs(policy PermissionPolicy) []string {
 	switch NormalizePermissionPolicy(policy) {
+	case PermissionAsk:
+		return []string{"--sandbox", "read-only", "--ask-for-approval", "on-request"}
 	case PermissionAcceptEdits:
 		return []string{"--ask-for-approval", "on-request"}
 	case PermissionAuto:

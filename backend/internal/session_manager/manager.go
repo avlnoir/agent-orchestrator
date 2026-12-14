@@ -1211,6 +1211,18 @@ func (m *Manager) Spawn(ctx context.Context, cfg ports.SpawnConfig) (result doma
 	if standalone {
 		projectKind = domain.ProjectKindScratch
 	}
+	if project.Config.UsesLocalGit() {
+		if projectKind != domain.ProjectKindSingleRepo {
+			return domain.SessionRecord{}, 0, 0, errors.New("local Git requires a single repository project")
+		}
+		if cfg.IssueID != "" || cfg.IssueContext != "" || cfg.PRTask {
+			return domain.SessionRecord{}, 0, 0, errors.New("local Git does not accept issue or PR tasks")
+		}
+		cfg.TaskPreparation = ""
+		if project.Config.ReviewCheckout && (cfg.Branch != "" || cfg.BaseBranch != "" || cfg.Transfer != nil || cfg.Fork != nil) {
+			return domain.SessionRecord{}, 0, 0, errors.New("checkout review uses the existing directory and cannot switch branches, fork or import")
+		}
+	}
 	if standalone && cfg.Kind != domain.KindWorker {
 		return domain.SessionRecord{}, 0, 0, errors.Errorf("spawn: standalone sessions must be workers")
 	}
@@ -1414,6 +1426,10 @@ func (m *Manager) Spawn(ctx context.Context, cfg ports.SpawnConfig) (result doma
 		cfg.AgentConfig = resolved
 		cfg.AgentConfigResolved = true
 		agentConfig = resolved
+	}
+	if project.Config.ReviewCheckout && cfg.Harness == domain.HarnessCodex {
+		cfg.AgentConfig.Permissions = ports.PermissionModeAsk
+		agentConfig.Permissions = ports.PermissionModeAsk
 	}
 	cfg.RequestedMode = mode
 	NoteSpawnLaunch(ctx, mode, false)
@@ -2553,7 +2569,7 @@ type defaultBranchRefreshTarget struct {
 // caller named. Without it, a branch pushed from another machine but not yet
 // fetched here is treated as new and seeded from the default branch.
 func (m *Manager) fetchRequestedBranchBestEffort(ctx context.Context, project domain.ProjectRecord, branch string) {
-	if strings.TrimSpace(branch) == "" || project.Kind.WithDefault() != domain.ProjectKindSingleRepo || strings.TrimSpace(project.Path) == "" {
+	if project.Config.UsesLocalGit() || strings.TrimSpace(branch) == "" || project.Kind.WithDefault() != domain.ProjectKindSingleRepo || strings.TrimSpace(project.Path) == "" {
 		return
 	}
 	refresher, ok := m.workspace.(ports.WorkspaceDefaultBranchRefresher)
@@ -2570,7 +2586,7 @@ func (m *Manager) fetchRequestedBranchBestEffort(ctx context.Context, project do
 }
 
 func (m *Manager) refreshDefaultBranchesBestEffort(ctx context.Context, project domain.ProjectRecord) map[string]string {
-	if project.Kind.WithDefault() == domain.ProjectKindScratch {
+	if project.Config.UsesLocalGit() || project.Kind.WithDefault() == domain.ProjectKindScratch {
 		return nil
 	}
 	if strings.TrimSpace(project.Path) == "" {
@@ -2782,6 +2798,8 @@ func (m *Manager) createSessionWorkspaceAt(ctx context.Context, project domain.P
 			baseBranch = ""
 		}
 		workspaceCfg := ports.WorkspaceConfig{
+			LocalGit:         project.Config.UsesLocalGit(),
+			ReviewCheckout:   project.Config.ReviewCheckout,
 			ProjectID:        cfg.ProjectID,
 			SessionID:        id,
 			Kind:             cfg.Kind,
@@ -4108,7 +4126,7 @@ func (m *Manager) RestoreWithSettings(ctx context.Context, id domain.SessionID, 
 	// the workspace landed has neither WorkspacePath nor Branch, and there is
 	// nothing meaningful to restore from. Surface this as a typed 409 instead of
 	// letting workspace.Restore fail with an opaque wrapped error.
-	if meta.WorkspacePath == "" || (meta.Branch == "" && projectKindForSession(project, rec.ProjectID) != domain.ProjectKindScratch) {
+	if incompleteWorkspace(rec, projectKindForSession(project, rec.ProjectID)) {
 		return RestoreResult{}, errors.Errorf("restore %s: %w", id, ErrIncompleteHandle)
 	}
 	// Resumability is decided inside restoreArgv, not here. A promptless session
@@ -4677,8 +4695,7 @@ func (m *Manager) resumeAgentRecordWithReservedGeneration(
 	}
 
 	meta := rec.Metadata
-	if meta.WorkspacePath == "" ||
-		(meta.Branch == "" && projectKindForSession(project, rec.ProjectID) != domain.ProjectKindScratch) {
+	if incompleteWorkspace(rec, projectKindForSession(project, rec.ProjectID)) {
 		return RestoreResult{}, errors.Errorf("%s %s: %w", operation, rec.ID, ErrIncompleteHandle)
 	}
 	chatMode := domain.NormalizeSessionMode(rec.Mode) == domain.SessionModeChat
@@ -5362,7 +5379,7 @@ func (m *Manager) reconcileLive(ctx context.Context, rec domain.SessionRecord) e
 		return nil
 	}
 	projectKind := projectKindForSession(project, rec.ProjectID)
-	if rec.Metadata.WorkspacePath == "" || (rec.Metadata.Branch == "" && projectKind != domain.ProjectKindScratch) {
+	if incompleteWorkspace(rec, projectKind) {
 		// The previous daemon died before Spawn committed a workspace (e.g. the
 		// app was closed while "Preparing the worker terminal" was still
 		// creating the worktree). Nothing observable was ever built, so — same
@@ -5922,6 +5939,7 @@ func (m *Manager) restoreAllSession(ctx context.Context, rec domain.SessionRecor
 			Kind:          rec.Kind,
 			SessionPrefix: sessionPrefix(project),
 			Branch:        rec.Metadata.Branch,
+			LocalGit:      project.Config.UsesLocalGit(),
 			LastBranch:    lastCheckedOutBranch(rec),
 			BaseBranch:    project.Config.WorktreeBaseBranch(),
 			BaseRef:       rec.Metadata.DiffBaseRef,
@@ -6056,6 +6074,7 @@ func (m *Manager) restoreSessionWorkspace(ctx context.Context, project domain.Pr
 			Kind:          rec.Kind,
 			SessionPrefix: sessionPrefix(project),
 			Branch:        rec.Metadata.Branch,
+			LocalGit:      project.Config.UsesLocalGit(),
 			LastBranch:    lastCheckedOutBranch(rec),
 			BaseBranch:    project.Config.WorktreeBaseBranch(),
 			BaseRef:       rec.Metadata.DiffBaseRef,
@@ -7507,10 +7526,10 @@ func seedRecordWithDefault(cfg ports.SpawnConfig, projectConfig domain.ProjectCo
 		},
 		RequestedOutput:    cfg.RequestedOutput,
 		OutputType:         domain.SessionOutputNone,
-		TerminateOnPRMerge: resolveTerminateOnPRMerge(cfg, projectConfig, defaultPolicy),
-		AutoReviewEnabled:  projectConfig.AutoReview,
-		AutoInjectReview:   boolOrTrue(projectConfig.AutoInjectReview),
-		AutoInjectCI:       boolOrTrue(projectConfig.AutoInjectCI),
+		TerminateOnPRMerge: !projectConfig.UsesLocalGit() && resolveTerminateOnPRMerge(cfg, projectConfig, defaultPolicy),
+		AutoReviewEnabled:  !projectConfig.UsesLocalGit() && projectConfig.AutoReview,
+		AutoInjectReview:   !projectConfig.UsesLocalGit() && boolOrTrue(projectConfig.AutoInjectReview),
+		AutoInjectCI:       !projectConfig.UsesLocalGit() && boolOrTrue(projectConfig.AutoInjectCI),
 	}
 }
 
@@ -7644,8 +7663,15 @@ func promptProjectContext(projectID domain.ProjectID, project domain.ProjectReco
 		Path:          project.Path,
 
 		WorkersRequestReview:  cfg.WorkersRequestReview,
-		DisablePRInstructions: cfg.DisablePRInstructions,
+		LocalGit:              cfg.UsesLocalGit(),
+		ReviewCheckout:        cfg.ReviewCheckout,
+		DisablePRInstructions: cfg.UsesLocalGit() || cfg.DisablePRInstructions,
 	}
+}
+
+func incompleteWorkspace(rec domain.SessionRecord, kind domain.ProjectKind) bool {
+	meta := rec.Metadata
+	return meta.WorkspacePath == "" || (meta.Branch == "" && kind != domain.ProjectKindScratch && !ports.IsReviewDirectory(rec.ProjectID, meta.WorkspacePath))
 }
 
 func projectKindForSession(project domain.ProjectRecord, projectID domain.ProjectID) domain.ProjectKind {
@@ -7755,7 +7781,7 @@ func (m *Manager) spawnTexts(ctx context.Context, cfg ports.SpawnConfig, session
 	if cfg.Kind != domain.KindWorker || cfg.IssueID != "" || strings.TrimSpace(cfg.IssueContext) != "" || cfg.PRTask {
 		project.Config.DisablePRInstructions = false
 	}
-	prompt = buildPrompt(cfg, project.Config.DisablePRInstructions)
+	prompt = buildPrompt(cfg, project.Config.UsesLocalGit() || project.Config.DisablePRInstructions)
 	if cfg.Fork != nil {
 		// The lineage row is written after spawn returns, so name the
 		// original here; restores read it from the lineage.
@@ -7786,6 +7812,17 @@ func (m *Manager) buildSystemPrompt(ctx context.Context, kind domain.SessionKind
 }
 
 func (m *Manager) projectSystemPrompt(ctx context.Context, project domain.ProjectRecord, kind domain.SessionKind, projectID domain.ProjectID, sessionID domain.SessionID, requestedOutput domain.RequestedOutput, chat bool) (string, error) {
+	var rec domain.SessionRecord
+	if kind == domain.KindWorker || kind == domain.KindOrchestrator {
+		var err error
+		rec, _, err = m.store.GetSession(ctx, sessionID)
+		if err != nil {
+			return "", err
+		}
+		if rec.Metadata.WorkspacePath != "" {
+			project.Config.ReviewCheckout = ports.IsReviewDirectory(projectID, rec.Metadata.WorkspacePath)
+		}
+	}
 	if kind == domain.KindSubagent {
 		rec, err := m.getRecord(ctx, sessionID)
 		if err != nil {
@@ -7827,11 +7864,7 @@ func (m *Manager) projectSystemPrompt(ctx context.Context, project domain.Projec
 				cfg.OrchestratorSessionID = string(orchestratorID)
 			}
 		}
-		rec, _, err := m.store.GetSession(ctx, sessionID)
-		if err != nil {
-			return "", err
-		}
-		if rec.IssueID != "" || rec.OutputType.HasPR() {
+		if !cfg.Project.LocalGit && (rec.IssueID != "" || rec.OutputType.HasPR()) {
 			cfg.Project.DisablePRInstructions = false
 		}
 		parentID, err := m.reportingParent(ctx, rec.ParentSessionID)
@@ -7881,7 +7914,7 @@ func (m *Manager) projectSystemPrompt(ctx context.Context, project domain.Projec
 	if privacy := macPrivacyPromptFor(chat, desktopOwnedDaemon()); privacy != "" {
 		cfg.AdditionalSections = append(cfg.AdditionalSections, privacy)
 	}
-	if projectID != "" && (kind != domain.KindWorker || !cfg.Project.DisablePRInstructions) && m.sessionPRFooter(ctx, project, sessionID) {
+	if projectID != "" && !cfg.Project.LocalGit && (kind != domain.KindWorker || !cfg.Project.DisablePRInstructions) && m.sessionPRFooter(ctx, project, sessionID) {
 		cfg.AdditionalSections = append(cfg.AdditionalSections, prAttributionPrompt())
 	}
 	if artifactPrompt := strings.TrimSpace(m.artifactPrompt(sessionID, chat)); artifactPrompt != "" && !onboarding {
@@ -8562,6 +8595,9 @@ func (m *Manager) provisionSpawnWorkspace(ctx context.Context, project domain.Pr
 // made explicit: a recreated worktree of an existing session keeps the choice
 // that session started with.
 func (m *Manager) provisionWorkspaceWith(ctx context.Context, project domain.ProjectRecord, sessionID domain.SessionID, workspacePath string, choice attributionChoice, decided string) error {
+	if ports.IsReviewDirectory(domain.ProjectID(project.ID), workspacePath) {
+		return nil
+	}
 	// Before post-create commands, so commits they make are credited too.
 	var coAuthor string
 	if choice == attributionDecided {

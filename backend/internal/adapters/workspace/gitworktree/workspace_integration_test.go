@@ -1939,3 +1939,31 @@ func TestWorkspaceIntegrationCreateFromOddlyNamedProjectFolder(t *testing.T) {
 		})
 	}
 }
+
+func TestLocalGitPinsLocalBaseWithoutRemoteFallback(t *testing.T) {
+	git := requireGit(t)
+	tmp := t.TempDir()
+	repo := setupOriginClone(t, git, tmp)
+	runGit(t, git, repo, "branch", "mm-unstable")
+	runGit(t, git, repo, "commit", "--allow-empty", "-m", "newer checkout")
+	runGit(t, git, repo, "update-ref", "refs/remotes/origin/mm-unstable", "HEAD")
+	runGit(t, git, repo, "update-ref", "refs/remotes/origin/mm/test", "HEAD")
+	runGit(t, git, repo, "remote", "set-url", "origin", filepath.Join(tmp, "missing"))
+	want := gitOutput(t, git, repo, "rev-parse", "refs/heads/mm-unstable")
+	ws, err := New(Options{Binary: git, ManagedRoot: filepath.Join(tmp, "managed"), RepoResolver: StaticRepoResolver{"proj": repo}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg := ports.WorkspaceConfig{ProjectID: "proj", SessionID: "review", Branch: "mm/test", BaseBranch: "mm-unstable", LocalGit: true}
+	info, err := ws.Create(context.Background(), cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := gitOutput(t, git, info.Path, "rev-parse", "HEAD"); got != want || info.BaseRef != want {
+		t.Fatalf("tip %s base %s want %s", got, info.BaseRef, want)
+	}
+	cfg.SessionID, cfg.Branch, cfg.BaseBranch = "missing", "mm/missing", "unavailable"
+	if _, err := ws.Create(context.Background(), cfg); err == nil {
+		t.Fatal("unavailable local base must fail")
+	}
+}

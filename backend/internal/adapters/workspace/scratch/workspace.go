@@ -336,6 +336,9 @@ func (w *Workspace) managedPath(cfg ports.WorkspaceConfig) (string, error) {
 	if cfg.Kind == domain.KindOrchestrator {
 		roleDir = "orchestrators"
 	}
+	if cfg.ReviewCheckout {
+		roleDir = "reviews"
+	}
 	return w.validateManagedPath(filepath.Join(w.managedRoot, string(cfg.ProjectID), roleDir, string(cfg.SessionID)))
 }
 

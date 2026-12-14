@@ -763,6 +763,11 @@ func (o *Observer) loadSession(ctx context.Context, id domain.SessionID) (domain
 }
 
 func (o *Observer) repoForSessionPR(ctx context.Context, sess domain.SessionRecord, pr domain.PullRequest) (ports.SCMRepo, bool) {
+	if sess.ProjectID != "" {
+		if project, found, err := o.store.GetProject(ctx, string(sess.ProjectID)); err != nil || (found && project.Config.UsesLocalGit()) {
+			return ports.SCMRepo{}, false
+		}
+	}
 	if pr.Provider != "" && pr.Host != "" && pr.Repo != "" {
 		if idx := strings.LastIndex(pr.Repo, "/"); idx > 0 && idx < len(pr.Repo)-1 {
 			return ports.SCMRepo{
@@ -1374,7 +1379,7 @@ func (o *Observer) discoverSubjects(ctx context.Context) (map[string]*subject, [
 			if err != nil {
 				return nil, nil, err
 			}
-			if !found || !p.ArchivedAt.IsZero() {
+			if !found || !p.ArchivedAt.IsZero() || p.Config.UsesLocalGit() {
 				continue
 			}
 			if p.RepoOriginURL == "" && p.Path != "" {

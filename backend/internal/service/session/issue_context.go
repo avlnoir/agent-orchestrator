@@ -14,7 +14,7 @@ import (
 const issueContextBodyLimit = 12000
 
 func (s *Service) withIssueContext(ctx context.Context, cfg ports.SpawnConfig, project domain.ProjectRecord) ports.SpawnConfig {
-	if cfg.IssueContext != "" || cfg.IssueID == "" || s.tracker == nil {
+	if project.Config.UsesLocalGit() || cfg.IssueContext != "" || cfg.IssueID == "" || s.tracker == nil {
 		return cfg
 	}
 	if cfg.Kind != "" && cfg.Kind != domain.KindWorker {

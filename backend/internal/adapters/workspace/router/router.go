@@ -92,6 +92,12 @@ func (w *Workspace) RevertTaskBranch(ctx context.Context, renamed, original port
 // Create delegates session workspace creation to the project-appropriate
 // workspace adapter.
 func (w *Workspace) Create(ctx context.Context, cfg ports.WorkspaceConfig) (ports.WorkspaceInfo, error) {
+	if cfg.ReviewCheckout {
+		if w.scratch == nil {
+			return ports.WorkspaceInfo{}, errors.New("review directory adapter unavailable")
+		}
+		return w.scratch.Create(ctx, cfg)
+	}
 	adapter, err := w.adapterForProject(ctx, cfg.ProjectID)
 	if err != nil {
 		return ports.WorkspaceInfo{}, err
@@ -102,7 +108,7 @@ func (w *Workspace) Create(ctx context.Context, cfg ports.WorkspaceConfig) (port
 // Restore delegates session workspace restoration to the project-appropriate
 // workspace adapter.
 func (w *Workspace) Restore(ctx context.Context, cfg ports.WorkspaceConfig) (ports.WorkspaceInfo, error) {
-	adapter, err := w.adapterForProject(ctx, cfg.ProjectID)
+	adapter, err := w.adapterForPath(ctx, cfg.ProjectID, cfg.Path)
 	if err != nil {
 		return ports.WorkspaceInfo{}, err
 	}
@@ -112,7 +118,7 @@ func (w *Workspace) Restore(ctx context.Context, cfg ports.WorkspaceConfig) (por
 // Destroy delegates normal session workspace cleanup to the
 // project-appropriate workspace adapter.
 func (w *Workspace) Destroy(ctx context.Context, info ports.WorkspaceInfo) error {
-	adapter, err := w.adapterForProject(ctx, info.ProjectID)
+	adapter, err := w.adapterForPath(ctx, info.ProjectID, info.Path)
 	if err != nil {
 		return err
 	}
@@ -124,7 +130,7 @@ func (w *Workspace) Destroy(ctx context.Context, info ports.WorkspaceInfo) error
 // not report reclaim outcomes falls back to Destroy, whose nil error keeps the
 // pre-existing meaning of a completed removal.
 func (w *Workspace) DestroyReclaim(ctx context.Context, info ports.WorkspaceInfo) (ports.WorkspaceReclaim, error) {
-	adapter, err := w.adapterForProject(ctx, info.ProjectID)
+	adapter, err := w.adapterForPath(ctx, info.ProjectID, info.Path)
 	if err != nil {
 		return ports.WorkspaceReclaimAlreadyAbsent, err
 	}
@@ -136,7 +142,7 @@ func (w *Workspace) DestroyReclaim(ctx context.Context, info ports.WorkspaceInfo
 
 // DeletePreparedBranch delegates safe speculative-branch cleanup to Git workspaces.
 func (w *Workspace) DeletePreparedBranch(ctx context.Context, info ports.WorkspaceInfo) error {
-	adapter, err := w.adapterForProject(ctx, info.ProjectID)
+	adapter, err := w.adapterForPath(ctx, info.ProjectID, info.Path)
 	if err != nil {
 		return err
 	}
@@ -149,7 +155,7 @@ func (w *Workspace) DeletePreparedBranch(ctx context.Context, info ports.Workspa
 // ForceDestroy delegates forced session workspace cleanup to the
 // project-appropriate workspace adapter.
 func (w *Workspace) ForceDestroy(ctx context.Context, info ports.WorkspaceInfo) error {
-	adapter, err := w.adapterForProject(ctx, info.ProjectID)
+	adapter, err := w.adapterForPath(ctx, info.ProjectID, info.Path)
 	if err != nil {
 		return err
 	}
@@ -159,7 +165,7 @@ func (w *Workspace) ForceDestroy(ctx context.Context, info ports.WorkspaceInfo) 
 // StashUncommitted delegates preservation of dirty workspace state to the
 // project-appropriate workspace adapter.
 func (w *Workspace) StashUncommitted(ctx context.Context, info ports.WorkspaceInfo) (string, error) {
-	adapter, err := w.adapterForProject(ctx, info.ProjectID)
+	adapter, err := w.adapterForPath(ctx, info.ProjectID, info.Path)
 	if err != nil {
 		return "", err
 	}
@@ -169,7 +175,7 @@ func (w *Workspace) StashUncommitted(ctx context.Context, info ports.WorkspaceIn
 // ApplyPreserved delegates restored dirty workspace state application to the
 // project-appropriate workspace adapter.
 func (w *Workspace) ApplyPreserved(ctx context.Context, info ports.WorkspaceInfo, ref string) error {
-	adapter, err := w.adapterForProject(ctx, info.ProjectID)
+	adapter, err := w.adapterForPath(ctx, info.ProjectID, info.Path)
 	if err != nil {
 		return err
 	}
@@ -179,7 +185,7 @@ func (w *Workspace) ApplyPreserved(ctx context.Context, info ports.WorkspaceInfo
 // AddExclude delegates local workspace ignore updates to the project-appropriate
 // workspace adapter.
 func (w *Workspace) AddExclude(ctx context.Context, info ports.WorkspaceInfo, patterns ...string) error {
-	adapter, err := w.adapterForProject(ctx, info.ProjectID)
+	adapter, err := w.adapterForPath(ctx, info.ProjectID, info.Path)
 	if err != nil {
 		return err
 	}
@@ -190,7 +196,7 @@ func (w *Workspace) AddExclude(ctx context.Context, info ports.WorkspaceInfo, pa
 // project adapter. Adapters that cannot observe state return a clear error
 // instead of fabricating repository facts.
 func (w *Workspace) ObserveWorkspace(ctx context.Context, info ports.WorkspaceInfo) (ports.WorkspaceObservation, error) {
-	adapter, err := w.adapterForProject(ctx, info.ProjectID)
+	adapter, err := w.adapterForPath(ctx, info.ProjectID, info.Path)
 	if err != nil {
 		return ports.WorkspaceObservation{}, err
 	}
@@ -219,6 +225,16 @@ func (w *Workspace) DestroyWorkspaceProject(ctx context.Context, info ports.Work
 		return err
 	}
 	return gitProject.DestroyWorkspaceProject(ctx, info)
+}
+
+func (w *Workspace) adapterForPath(ctx context.Context, projectID domain.ProjectID, path string) (ports.Workspace, error) {
+	if ports.IsReviewDirectory(projectID, path) {
+		if w.scratch == nil {
+			return nil, errors.New("review directory adapter unavailable")
+		}
+		return w.scratch, nil
+	}
+	return w.adapterForProject(ctx, projectID)
 }
 
 func (w *Workspace) adapterForProject(ctx context.Context, projectID domain.ProjectID) (ports.Workspace, error) {

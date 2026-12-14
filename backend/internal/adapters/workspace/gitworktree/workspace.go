@@ -315,6 +315,13 @@ func (w *Workspace) Create(ctx context.Context, cfg ports.WorkspaceConfig) (port
 	if err != nil {
 		return ports.WorkspaceInfo{}, err
 	}
+	if cfg.LocalGit && cfg.BaseRef == "" {
+		base, err := w.localBase(ctx, repo, cfg.BaseBranch)
+		if err != nil {
+			return ports.WorkspaceInfo{}, err
+		}
+		cfg.BaseRef = base
+	}
 	if err := w.enableWorktreeConfig(ctx, repo); err != nil {
 		return ports.WorkspaceInfo{}, err
 	}
@@ -356,6 +363,10 @@ func (w *Workspace) Create(ctx context.Context, cfg ports.WorkspaceConfig) (port
 		if cfg.FreshBranch {
 			return ports.WorkspaceInfo{}, errors.Errorf("gitworktree: prepared workspace path %q already exists", path)
 		}
+		if cfg.LocalGit {
+			info.BaseRef = cfg.BaseRef
+			return info, nil
+		}
 		refs, err := w.resolveWorktreeRefsWithBudget(ctx, repo, cfg.Branch, cfg.BaseBranch)
 		if err != nil {
 			return ports.WorkspaceInfo{}, err
@@ -364,6 +375,12 @@ func (w *Workspace) Create(ctx context.Context, cfg ports.WorkspaceConfig) (port
 		return info, nil
 	}
 	seedRef := ""
+	if cfg.LocalGit {
+		seedRef = cfg.BaseRef
+		if cfg.FreshBranch && cfg.StartRef == "" {
+			cfg.StartRef = cfg.BaseRef
+		}
+	}
 	seedSHA := ""
 	if cfg.FreshBranch && cfg.StartRef == "" {
 		refs, err := w.resolveWorktreeRefsWithBudget(ctx, repo, cfg.Branch, cfg.BaseBranch)
@@ -386,7 +403,7 @@ func (w *Workspace) Create(ctx context.Context, cfg ports.WorkspaceConfig) (port
 			return ports.WorkspaceInfo{}, err
 		}
 	}
-	baseRef, err := w.addWorktree(ctx, repo, path, cfg.Branch, cfg.BaseBranch, cfg.BaseRef, seedRef, true, cfg.RequireNewBranch)
+	baseRef, err := w.addWorktree(ctx, repo, path, cfg.Branch, cfg.BaseBranch, cfg.BaseRef, seedRef, !cfg.LocalGit, cfg.RequireNewBranch)
 	if err != nil {
 		// An occupied path is refused before git runs, so there is no prepared
 		// branch or worktree to roll back, and the rollback would misreport the
@@ -1481,7 +1498,17 @@ func (w *Workspace) Restore(ctx context.Context, cfg ports.WorkspaceConfig) (por
 	if err := w.validateBranch(ctx, repo, recreateBranch); err != nil {
 		return ports.WorkspaceInfo{}, err
 	}
-	baseRef, err := w.addWorktree(ctx, repo, path, recreateBranch, cfg.BaseBranch, cfg.BaseRef, "", false, false)
+	seed := ""
+	if cfg.LocalGit {
+		if cfg.BaseRef == "" {
+			cfg.BaseRef, err = w.localBase(ctx, repo, cfg.BaseBranch)
+			if err != nil {
+				return ports.WorkspaceInfo{}, err
+			}
+		}
+		seed = cfg.BaseRef
+	}
+	baseRef, err := w.addWorktree(ctx, repo, path, recreateBranch, cfg.BaseBranch, cfg.BaseRef, seed, false, false)
 	if err != nil {
 		return ports.WorkspaceInfo{}, err
 	}
@@ -2200,6 +2227,21 @@ func (w *Workspace) defaultBranchRemedy(ctx context.Context, repo string) string
 		return "add a remote, or for a single-repository project set the project's default branch,"
 	}
 	return fmt.Sprintf("set the project's default branch in Project Settings, or configure this repository's primary remote and cached HEAD (for example, `git -C %q remote set-head <remote> <branch>`)", repo)
+}
+
+func (w *Workspace) localBase(ctx context.Context, repo, base string) (string, error) {
+	if base == "" {
+		resolved, err := gitdefault.New(w.binary, gitdefault.Runner(w.run)).Inspect(ctx, repo)
+		if err != nil {
+			return "", errors.Errorf("local Git needs a cached default or an explicit base: %w", err)
+		}
+		base = resolved.Ref
+	}
+	out, err := w.run(ctx, w.binary, "--no-lazy-fetch", "-C", repo, "rev-parse", "--verify", "--end-of-options", base+"^{commit}")
+	if err != nil {
+		return "", errors.Errorf("local Git base %q is unavailable: %w", base, err)
+	}
+	return strings.TrimSpace(string(out)), nil
 }
 
 func (w *Workspace) resolveWorktreeRefsWithBudget(ctx context.Context, repo, branch, baseBranch string) (worktreeRefs, error) {

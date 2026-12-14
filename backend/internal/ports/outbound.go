@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"path/filepath"
 	"time"
 
 	"github.com/aoagents/agent-orchestrator/backend/internal/errors"
@@ -692,9 +693,11 @@ type WorkspaceTaskNamer interface {
 
 // WorkspaceConfig is the spec for creating or restoring a session's workspace.
 type WorkspaceConfig struct {
-	ProjectID domain.ProjectID
-	SessionID domain.SessionID
-	Kind      domain.SessionKind
+	ReviewCheckout bool
+	LocalGit       bool
+	ProjectID      domain.ProjectID
+	SessionID      domain.SessionID
+	Kind           domain.SessionKind
 	// SessionPrefix is the human-readable project prefix used to name the
 	// orchestrator worktree. Defaults to a truncation of ProjectID when empty.
 	SessionPrefix string
@@ -804,4 +807,9 @@ type WorkspaceRepoInfo struct {
 	SessionID    domain.SessionID
 	ProjectID    domain.ProjectID
 	RelativePath string
+}
+
+func IsReviewDirectory(projectID domain.ProjectID, path string) bool {
+	parent := filepath.Dir(path)
+	return projectID != "" && filepath.Base(parent) == "reviews" && filepath.Base(filepath.Dir(parent)) == string(projectID)
 }

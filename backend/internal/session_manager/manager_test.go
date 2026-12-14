@@ -14194,3 +14194,31 @@ func TestAOSkillPointerNamesDeviceGuideOnlyWhenOffered(t *testing.T) {
 		}
 	}
 }
+
+func TestLocalGitReviewRestoresWithoutBranch(t *testing.T) {
+	m, st, _, _ := newManager()
+	p := st.projects["mer"]
+	p.Path = "/repo/linux"
+	p.Config.ReviewCheckout = true
+	p.Config.AutoReview = true
+	st.projects["mer"] = p
+	cfg := ports.SpawnConfig{ProjectID: "mer", Kind: domain.KindWorker}
+	rec := seedRecord(cfg, p.Config, time.Now())
+	if rec.AutoInjectCI || rec.AutoInjectReview || rec.AutoReviewEnabled || rec.TerminateOnPRMerge {
+		t.Fatal("review session inherited automation")
+	}
+	rec.ID = "mer-1"
+	rec.Metadata.WorkspacePath = filepath.Join(t.TempDir(), "mer", "reviews", "mer-1")
+	if incompleteWorkspace(rec, domain.ProjectKindSingleRepo) {
+		t.Fatal("startup would discard a review session")
+	}
+	st.sessions[rec.ID] = rec
+	p.Config.ReviewCheckout = false
+	st.projects["mer"] = p
+	for _, kind := range []domain.SessionKind{domain.KindWorker, domain.KindOrchestrator} {
+		prompt, err := m.buildSystemPrompt(context.Background(), kind, "mer", rec.ID, "", true)
+		if err != nil || !strings.Contains(prompt, "## Shared checkout review") || !strings.Contains(prompt, p.Path) || strings.Contains(prompt, "Review and CI Workflow") || strings.Contains(prompt, "## Native Review") {
+			t.Fatalf("restored %s lost review scope: %v", kind, err)
+		}
+	}
+}
